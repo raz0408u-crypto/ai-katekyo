@@ -654,6 +654,24 @@ async function saveTaskProgress(taskId, elapsed) {
     body: JSON.stringify({elapsed_seconds: elapsed})
   });
 }
+async function completeTaskIfReady(task) {
+  if (!task || task.completed) return;
+  try {
+    const response = await fetch(`/api/study-task/${task.id}/progress`);
+    const data = await response.json();
+    if (!response.ok || !data.progress) return;
+    const elapsed = Number(data.progress.elapsed_seconds || 0);
+    const answered = Number(data.progress.answered_count || 0);
+    const timeReady = elapsed >= Number(task.duration_minutes || 0) * 60;
+    const questionsReady = Number(task.target_questions || 0) === 0 ||
+      answered >= Number(task.target_questions);
+    if (timeReady && questionsReady) {
+      await updateTaskCompletion(task.id, true);
+    }
+  } catch (error) {
+    console.warn("タスク完了判定に失敗しました", error);
+  }
+}
 function loadTaskProgress(task, timer, counter) {
   fetch(`/api/study-task/${task.id}/progress`)
     .then(r => r.json()).then(data => {
@@ -662,6 +680,7 @@ function loadTaskProgress(task, timer, counter) {
       taskTimers.set(task.id, {elapsed, interval: null, lastSaved: elapsed});
       timer.textContent = "学習時間 " + formatClock(elapsed);
       counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
+      completeTaskIfReady(task);
     }).catch(() => {});
 }
 function toggleTaskTimer(task, timer, button) {
@@ -680,6 +699,12 @@ function toggleTaskTimer(task, timer, button) {
     if (state.elapsed - state.lastSaved >= 10) {
       state.lastSaved = state.elapsed;
       saveTaskProgress(task.id, state.elapsed);
+    }
+    if (state.elapsed >= Number(task.duration_minutes || 0) * 60) {
+      clearInterval(state.interval);
+      state.interval = null;
+      button.textContent = "時間達成";
+      saveTaskProgress(task.id, state.elapsed).then(() => completeTaskIfReady(task));
     }
   }, 1000);
   taskTimers.set(task.id, state);
@@ -768,6 +793,7 @@ function renderTaskMaterial(task, area, material, notice = "", counter = null) {
         const current = Number(data.progress?.answered_count || 0);
         counter.textContent = `回答数：${current} / ${task.target_questions || "—"}問`;
       }
+      completeTaskIfReady(task);
       loadLearningStats();
       loadSuggestions();
     } catch (error) {
