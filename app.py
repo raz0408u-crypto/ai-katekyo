@@ -1181,10 +1181,10 @@ def study_task_start(task_id):
         progress_conn = get_db()
         try:
             progress_row = progress_conn.execute(
-                "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+                "SELECT answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
                 (task_id, get_student_id())
             ).fetchone()
-            progress = dict(progress_row) if progress_row else {"elapsed_seconds": 0, "answered_count": 0}
+            progress = dict(progress_row) if progress_row else {"answered_count": 0}
         finally:
             progress_conn.close()
         return jsonify({"task": task, "material": public_task_material(material), "progress": progress})
@@ -1270,10 +1270,10 @@ def study_task_answer(task_id):
         progress_conn = get_db()
         try:
             progress_row = progress_conn.execute(
-                "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+                "SELECT answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
                 (task_id, get_student_id())
             ).fetchone()
-            progress = dict(progress_row) if progress_row else {"elapsed_seconds": 0, "answered_count": 0}
+            progress = dict(progress_row) if progress_row else {"answered_count": 0}
         finally:
             progress_conn.close()
 
@@ -1303,41 +1303,13 @@ def study_task_progress_get(task_id):
         if not task:
             return jsonify({"error": "学習タスクが見つかりません。"}), 404
         row = conn.execute(
-            "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+            "SELECT answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
             (task_id, get_student_id())
         ).fetchone()
-        progress = dict(row) if row else {"elapsed_seconds": 0, "answered_count": 0}
+        progress = dict(row) if row else {"answered_count": 0}
         return jsonify({"progress": progress})
     finally:
         conn.close()
-
-
-@app.post("/api/study-task/<int:task_id>/progress")
-def study_task_progress_save(task_id):
-    data = request.get_json(silent=True) or {}
-    try:
-        elapsed = max(0, min(86400, int(data.get("elapsed_seconds", 0))))
-    except (TypeError, ValueError):
-        return jsonify({"error": "学習時間の値が正しくありません。"}), 400
-    conn = get_db()
-    try:
-        task = conn.execute(
-            "SELECT id FROM study_tasks WHERE id=? AND student_id=?",
-            (task_id, get_student_id())
-        ).fetchone()
-        if not task:
-            return jsonify({"error": "学習タスクが見つかりません。"}), 404
-        conn.execute(
-            """INSERT INTO study_task_progress(task_id, student_id, elapsed_seconds, updated_at)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(task_id) DO UPDATE SET
-                elapsed_seconds=excluded.elapsed_seconds, updated_at=excluded.updated_at""",
-            (task_id, get_student_id(), elapsed, utc_now())
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    return jsonify({"ok": True, "elapsed_seconds": elapsed})
 
 
 @app.post("/api/study-plan/task/complete")
