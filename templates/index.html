@@ -151,6 +151,56 @@
   </button>
 </section>
 
+
+<section class="daily-plan" id="dailyPlanSection">
+  <div class="daily-plan-heading">
+    <div>
+      <h2>今日の個別学習計画</h2>
+      <p class="plan-description">学習状況をもとに、AIが今日取り組む内容を考えます。</p>
+    </div>
+    <span id="planDate"></span>
+  </div>
+
+  <div class="plan-create-controls">
+    <label>今日使える時間（分）
+      <input id="availableMinutes" type="number" min="10" max="300" value="30">
+    </label>
+    <label>今日の希望・目標（任意）
+      <input id="dailyGoalInput" type="text" maxlength="200" placeholder="例：数学の二次関数を復習したい">
+    </label>
+    <button type="button" id="generatePlan">AIに今日の計画を作ってもらう</button>
+  </div>
+
+  <div id="planStatus" class="plan-status" aria-live="polite">今日の計画を読み込み中...</div>
+  <div id="todayPlan"></div>
+
+  <div class="plan-log">
+    <h3>今日の学習記録</h3>
+    <div class="plan-log-controls">
+      <label>実際に勉強した時間（分）
+        <input id="studyLogMinutes" type="number" min="0" max="600" value="0">
+      </label>
+      <label>今日の取り組みやすさ
+        <select id="studyLogFeeling">
+          <option value="">選択しない</option>
+          <option value="取り組みやすかった">取り組みやすかった</option>
+          <option value="普通">普通</option>
+          <option value="少し大変だった">少し大変だった</option>
+          <option value="かなり大変だった">かなり大変だった</option>
+        </select>
+      </label>
+    </div>
+    <textarea id="studyLogNote" rows="2" placeholder="気づいたこと・できたこと（任意）"></textarea>
+    <button type="button" id="saveStudyLog">学習記録を保存</button>
+  </div>
+
+  <div class="plan-revision">
+    <button type="button" id="requestPlanRevision">AIに計画の見直しを提案してもらう</button>
+    <p class="plan-description">変更案は自動では反映されません。内容を確認してから承認できます。</p>
+    <div id="revisionProposal"></div>
+  </div>
+</section>
+
     <section id="chat" class="chat"></section>
 
     <form id="chatForm" class="input-area">
@@ -496,6 +546,211 @@ if (refreshStats) {
 // ページを開いたときに読み込む
 loadLearningStats();
 
+
+
+// ------------------------------
+// 今日の個別学習計画
+// ------------------------------
+let currentRevisionId = null;
+
+function renderPlan(plan) {
+  const container = document.getElementById("todayPlan");
+  container.replaceChildren();
+  if (!plan) {
+    container.textContent = "まだ今日の計画はありません。上のボタンから作成できます。";
+    return;
+  }
+
+  const summary = document.createElement("div");
+  summary.className = "plan-summary";
+  const goal = document.createElement("h3");
+  goal.textContent = plan.daily_goal || "今日の学習目標";
+  const time = document.createElement("p");
+  time.textContent = `予定時間：${plan.available_minutes}分`;
+  summary.append(goal, time);
+  container.appendChild(summary);
+
+  const tasks = document.createElement("div");
+  tasks.className = "plan-task-list";
+  (plan.tasks || []).forEach(task => {
+    const card = document.createElement("div");
+    card.className = "plan-task" + (task.completed ? " is-completed" : "");
+    const label = document.createElement("label");
+    label.className = "plan-task-check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(task.completed);
+    checkbox.addEventListener("change", () => updateTaskCompletion(task.id, checkbox.checked));
+    const title = document.createElement("span");
+    title.textContent = task.title;
+    label.append(checkbox, title);
+    const meta = document.createElement("p");
+    const subjectTopic = [task.subject, task.topic].filter(Boolean).join("：");
+    meta.textContent = `${subjectTopic ? subjectTopic + " / " : ""}${task.duration_minutes}分${task.task_type === "break" ? " / 休憩" : ""}`;
+    const desc = document.createElement("p");
+    desc.textContent = task.description || "";
+    card.append(label, meta);
+    if (task.description) card.appendChild(desc);
+    tasks.appendChild(card);
+  });
+  container.appendChild(tasks);
+
+  const done = (plan.tasks || []).filter(t => t.completed).length;
+  const progress = document.createElement("p");
+  progress.className = "plan-progress";
+  progress.textContent = `進捗：${done} / ${(plan.tasks || []).length} タスク完了`;
+  container.appendChild(progress);
+}
+
+async function loadTodayPlan() {
+  const status = document.getElementById("planStatus");
+  try {
+    const res = await fetch("/api/study-plan/today");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "計画の取得に失敗しました");
+    document.getElementById("planDate").textContent = data.date || "";
+    renderPlan(data.plan);
+    status.textContent = data.plan ? "今日の計画を読み込みました。" : "今日の計画はまだ作成されていません。";
+  } catch (error) {
+    status.textContent = "計画の読み込みに失敗しました：" + error.message;
+  }
+}
+
+async function generateTodayPlan() {
+  const status = document.getElementById("planStatus");
+  const button = document.getElementById("generatePlan");
+  button.disabled = true;
+  status.textContent = "AIが学習計画を作成しています...";
+  try {
+    const res = await fetch("/api/study-plan/generate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        available_minutes: Number(document.getElementById("availableMinutes").value),
+        daily_goal: document.getElementById("dailyGoalInput").value.trim()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "計画の作成に失敗しました");
+    renderPlan(data.plan);
+    status.textContent = "今日の学習計画を作成しました！";
+    document.getElementById("revisionProposal").replaceChildren();
+  } catch (error) {
+    status.textContent = "エラー：" + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("generatePlan").addEventListener("click", generateTodayPlan);
+
+async function updateTaskCompletion(taskId, completed) {
+  const status = document.getElementById("planStatus");
+  try {
+    const res = await fetch("/api/study-plan/task/complete", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({task_id: taskId, completed})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "更新に失敗しました");
+    renderPlan(data.plan);
+    status.textContent = "進捗を保存しました。";
+  } catch (error) {
+    status.textContent = "エラー：" + error.message;
+    loadTodayPlan();
+  }
+}
+
+document.getElementById("saveStudyLog").addEventListener("click", async () => {
+  const status = document.getElementById("planStatus");
+  const button = document.getElementById("saveStudyLog");
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/study-plan/log", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        minutes: Number(document.getElementById("studyLogMinutes").value),
+        feeling: document.getElementById("studyLogFeeling").value,
+        note: document.getElementById("studyLogNote").value.trim()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "保存に失敗しました");
+    status.textContent = "今日の学習記録を保存しました。";
+    document.getElementById("studyLogNote").value = "";
+  } catch (error) {
+    status.textContent = "エラー：" + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById("requestPlanRevision").addEventListener("click", async () => {
+  const status = document.getElementById("planStatus");
+  const button = document.getElementById("requestPlanRevision");
+  const proposalBox = document.getElementById("revisionProposal");
+  button.disabled = true;
+  proposalBox.textContent = "AIが見直し案を考えています...";
+  try {
+    const res = await fetch("/api/study-plan/revise", {method: "POST"});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "見直し案の作成に失敗しました");
+    currentRevisionId = data.revision.id;
+    renderRevision(data.revision);
+    status.textContent = "計画の変更案ができました。内容を確認してください。";
+  } catch (error) {
+    proposalBox.textContent = "エラー：" + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function renderRevision(revision) {
+  const box = document.getElementById("revisionProposal");
+  box.replaceChildren();
+  const heading = document.createElement("h3");
+  heading.textContent = "AIからの変更案";
+  const reason = document.createElement("p");
+  reason.textContent = revision.reason;
+  const list = document.createElement("ul");
+  (revision.tasks || []).forEach(task => {
+    const item = document.createElement("li");
+    item.textContent = `${task.title}（${task.duration_minutes}分）${task.description ? "：" + task.description : ""}`;
+    list.appendChild(item);
+  });
+  const actions = document.createElement("div");
+  actions.className = "revision-actions";
+  const approve = document.createElement("button");
+  approve.type = "button";
+  approve.textContent = "この変更案を承認する";
+  approve.addEventListener("click", () => decideRevision("approve"));
+  const reject = document.createElement("button");
+  reject.type = "button";
+  reject.className = "secondary-button";
+  reject.textContent = "変更しない";
+  reject.addEventListener("click", () => decideRevision("reject"));
+  actions.append(approve, reject);
+  box.append(heading, reason, list, actions);
+}
+
+async function decideRevision(decision) {
+  if (!currentRevisionId) return;
+  const status = document.getElementById("planStatus");
+  const box = document.getElementById("revisionProposal");
+  try {
+    const res = await fetch(`/api/study-plan/revise/${currentRevisionId}/${decision}`, {method: "POST"});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "変更処理に失敗しました");
+    if (decision === "approve") renderPlan(data.plan);
+    box.textContent = decision === "approve" ? "変更案を承認し、今日の計画に反映しました。" : "変更案を見送りました。元の計画を続けられます。";
+    status.textContent = "計画を更新しました。";
+    currentRevisionId = null;
+  } catch (error) {
+    status.textContent = "エラー：" + error.message;
+  }
+}
+
+loadTodayPlan();
 
 </script>
 </body>

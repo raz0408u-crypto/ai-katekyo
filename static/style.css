@@ -144,3 +144,47 @@ button:hover {
   .input-area { flex-direction: column; }
   .message { max-width: 90%; }
 }
+
+/* 今日の個別学習計画 */
+.daily-plan, .suggestions, .learning-stats {
+  margin-top: 18px;
+  padding: 20px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 14px;
+}
+.daily-plan h2, .daily-plan h3 { margin-top: 0; }
+.daily-plan-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.daily-plan-heading #planDate { color: #9ca3af; font-size: 13px; }
+.plan-description { color: #9ca3af; font-size: 14px; line-height: 1.6; }
+.plan-create-controls, .plan-log-controls { display: grid; grid-template-columns: 1fr 2fr auto; gap: 10px; align-items: end; margin: 16px 0; }
+.plan-create-controls label, .plan-log-controls label { display: grid; gap: 6px; color: #d1d5db; font-size: 13px; }
+.plan-status { margin: 12px 0; color: #93c5fd; font-size: 14px; }
+.plan-summary { padding: 14px; background: #111827; border: 1px solid #374151; border-radius: 12px; margin: 14px 0; }
+.plan-summary h3 { margin: 0 0 6px; }
+.plan-summary p, .plan-task p { margin: 5px 0 0; color: #9ca3af; font-size: 13px; line-height: 1.6; }
+.plan-task-list { display: grid; gap: 9px; }
+.plan-task { padding: 13px; background: #111827; border: 1px solid #374151; border-radius: 11px; }
+.plan-task-check { display: flex; gap: 10px; align-items: flex-start; font-weight: 700; line-height: 1.5; }
+.plan-task-check input { width: auto; margin-top: 4px; }
+.plan-task.is-completed { opacity: .65; }
+.plan-task.is-completed .plan-task-check span { text-decoration: line-through; }
+.plan-progress { color: #93c5fd; font-weight: 700; }
+.plan-log, .plan-revision { margin-top: 20px; padding-top: 16px; border-top: 1px solid #374151; }
+.plan-log-controls { grid-template-columns: 1fr 1fr; }
+.plan-log textarea { margin: 10px 0; }
+#revisionProposal { margin-top: 12px; padding: 14px; background: #111827; border-radius: 12px; line-height: 1.7; }
+#revisionProposal:empty { display: none; }
+#revisionProposal li { margin: 6px 0; }
+.revision-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.secondary-button { background: #4b5563; }
+button:disabled { opacity: .55; cursor: wait; }
+.suggestion-card { padding: 12px; margin: 8px 0; background: #111827; border: 1px solid #374151; border-radius: 10px; }
+.learning-stats { color: #e5e7eb; }
+.learning-stats h2, .learning-stats h3 { color: #e5e7eb; }
+.stats-summary p { color: #374151; }
+@media (max-width: 700px) {
+  .plan-create-controls, .plan-log-controls { grid-template-columns: 1fr; }
+  .daily-plan-heading { flex-direction: column; }
+  .revision-actions { flex-direction: column; }
+}

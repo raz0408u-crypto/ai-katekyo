@@ -106,6 +106,58 @@ def init_db():
         feedback TEXT NOT NULL,
         created_at TEXT NOT NULL
     );
+
+    -- 1日の学習計画
+    CREATE TABLE IF NOT EXISTS study_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        plan_date TEXT NOT NULL,
+        daily_goal TEXT NOT NULL DEFAULT '',
+        available_minutes INTEGER NOT NULL DEFAULT 30,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(student_id, plan_date)
+    );
+
+    CREATE TABLE IF NOT EXISTS study_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL,
+        student_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        subject TEXT NOT NULL DEFAULT '',
+        topic TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        duration_minutes INTEGER NOT NULL DEFAULT 10,
+        task_type TEXT NOT NULL DEFAULT 'study',
+        completed INTEGER NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        FOREIGN KEY(plan_id) REFERENCES study_plans(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS study_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        plan_id INTEGER,
+        task_id INTEGER,
+        log_date TEXT NOT NULL,
+        minutes INTEGER NOT NULL DEFAULT 0,
+        feeling TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS plan_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        plan_id INTEGER NOT NULL,
+        proposed_tasks TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        decided_at TEXT
+    );
     """)
     conn.close()
 
@@ -725,9 +777,344 @@ def api_learning_stats():
     })
 
 
+
+# ------------------------------
+# 個別学習計画（日ごと）
+# ------------------------------
+
+from datetime import date
+from zoneinfo import ZoneInfo
+
+
+def japan_today():
+    return datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+
+
+def get_today_plan():
+    conn = get_db()
+    try:
+        plan = conn.execute(
+            "SELECT * FROM study_plans WHERE student_id = ? AND plan_date = ?",
+            (get_student_id(), japan_today())
+        ).fetchone()
+        if not plan:
+            return None
+        result = dict(plan)
+        tasks = conn.execute(
+            "SELECT * FROM study_tasks WHERE plan_id = ? ORDER BY position, id",
+            (result["id"],)
+        ).fetchall()
+        result["tasks"] = [dict(row) for row in tasks]
+        return result
+    finally:
+        conn.close()
+
+
+def validate_plan_tasks(tasks, total_minutes):
+    if not isinstance(tasks, list) or not tasks:
+        raise ValueError("AIが学習タスクを作成できませんでした。もう一度お試しください。")
+    clean = []
+    for i, task in enumerate(tasks[:10]):
+        if not isinstance(task, dict):
+            continue
+        title = str(task.get("title", "")).strip()[:100]
+        if not title:
+            continue
+        try:
+            minutes = int(task.get("duration_minutes", 10))
+        except (TypeError, ValueError):
+            minutes = 10
+        minutes = max(5, min(120, minutes))
+        clean.append({
+            "position": i + 1,
+            "subject": str(task.get("subject", "")).strip()[:30],
+            "topic": str(task.get("topic", "")).strip()[:80],
+            "title": title,
+            "description": str(task.get("description", "")).strip()[:500],
+            "duration_minutes": minutes,
+            "task_type": str(task.get("task_type", "study")).strip()[:30] or "study"
+        })
+    if not clean:
+        raise ValueError("有効な学習タスクがありませんでした。")
+    # AIが時間を大幅に超過させないよう、合計時間を上限内に収める
+    remaining = max(5, int(total_minutes))
+    limited = []
+    for task in clean:
+        if remaining <= 0:
+            break
+        task = dict(task)
+        task["duration_minutes"] = min(task["duration_minutes"], remaining)
+        if task["duration_minutes"] > 0:
+            limited.append(task)
+            remaining -= task["duration_minutes"]
+    return limited
+
+
+def make_plan_with_ai(available_minutes, daily_goal=""):
+    student = get_student()
+    mastery = get_mastery()
+    suggestions = get_learning_suggestions()
+    attempts = get_attempts(limit=30)
+    recent = get_recent_messages(limit=10)
+    prompt = f"""
+高校生のための「今日1日分」の学習計画を作成してください。
+
+プロフィール:
+{json.dumps(student, ensure_ascii=False)}
+今日使える学習時間: {available_minutes}分
+今日の希望・目標: {daily_goal or '特になし'}
+理解度データ:
+{json.dumps(mastery, ensure_ascii=False)}
+復習おすすめ:
+{json.dumps(suggestions, ensure_ascii=False)}
+最近の問題結果:
+{json.dumps(attempts, ensure_ascii=False)}
+最近の会話:
+{json.dumps(recent, ensure_ascii=False)}
+
+条件:
+- 合計時間は今日使える学習時間以内にする。
+- 1タスクは原則5〜30分程度にし、短く取り組みやすくする。
+- 苦手分野や理解度の低い分野を優先しつつ、必要なら新しい学習も入れる。
+- 集中が続きやすいよう、学習内容を具体的な小さな行動に分ける。
+- 休憩を入れる場合は task_type を break にする。
+- 目標が未設定でも無理のない計画を作る。
+
+次のJSONだけを返してください。
+{{
+  "daily_goal": "今日の短い目標",
+  "tasks": [
+    {{"subject":"数学","topic":"二次関数","title":"基本問題を3問解く","description":"教科書の例題を確認してから取り組む","duration_minutes":15,"task_type":"study"}}
+  ]
+}}
+"""
+    system = "あなたは高校生向けの学習コーチです。無理のない具体的な計画を作り、有効なJSONだけを返してください。"
+    _, raw = call_interaction(prompt, system_instruction=system)
+    data = parse_json(raw)
+    goal = str(data.get("daily_goal", daily_goal or "今日の学習に取り組む")).strip()[:200]
+    tasks = validate_plan_tasks(data.get("tasks"), available_minutes)
+    return goal, tasks
+
+
+def save_plan(plan_date, goal, available_minutes, tasks):
+    conn = get_db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id FROM study_plans WHERE student_id = ? AND plan_date = ?",
+            (get_student_id(), plan_date)
+        ).fetchone()
+        if existing:
+            plan_id = existing["id"]
+            conn.execute(
+                "UPDATE study_plans SET daily_goal=?, available_minutes=?, status='active', updated_at=? WHERE id=?",
+                (goal, available_minutes, utc_now(), plan_id)
+            )
+            conn.execute("DELETE FROM study_tasks WHERE plan_id = ?", (plan_id,))
+        else:
+            cur = conn.execute(
+                "INSERT INTO study_plans(student_id, plan_date, daily_goal, available_minutes, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
+                (get_student_id(), plan_date, goal, available_minutes, utc_now(), utc_now())
+            )
+            plan_id = cur.lastrowid
+        for task in tasks:
+            conn.execute(
+                """INSERT INTO study_tasks
+                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (plan_id, get_student_id(), task["position"], task["subject"], task["topic"],
+                 task["title"], task["description"], task["duration_minutes"], task["task_type"])
+            )
+        conn.commit()
+        return plan_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+@app.get("/api/study-plan/today")
+def study_plan_today():
+    plan = get_today_plan()
+    return jsonify({"plan": plan, "date": japan_today()})
+
+
+@app.post("/api/study-plan/generate")
+def study_plan_generate():
+    try:
+        data = request.get_json(silent=True) or {}
+        try:
+            minutes = int(data.get("available_minutes", 30))
+        except (TypeError, ValueError):
+            return jsonify({"error": "学習時間は数字で入力してください。"}), 400
+        if not 10 <= minutes <= 300:
+            return jsonify({"error": "学習時間は10〜300分の範囲で設定してください。"}), 400
+        daily_goal = str(data.get("daily_goal", "")).strip()[:200]
+        goal, tasks = make_plan_with_ai(minutes, daily_goal)
+        save_plan(japan_today(), goal, minutes, tasks)
+        return jsonify({"plan": get_today_plan()})
+    except Exception as e:
+        app.logger.exception("study plan generation error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+@app.post("/api/study-plan/task/complete")
+def study_plan_task_complete():
+    data = request.get_json(silent=True) or {}
+    try:
+        task_id = int(data.get("task_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "タスクIDが正しくありません。"}), 400
+    completed = bool(data.get("completed", True))
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "UPDATE study_tasks SET completed=?, completed_at=? WHERE id=? AND student_id=?",
+            (1 if completed else 0, utc_now() if completed else None, task_id, get_student_id())
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"error": "タスクが見つかりません。"}), 404
+    finally:
+        conn.close()
+    return jsonify({"plan": get_today_plan()})
+
+
+@app.post("/api/study-plan/log")
+def study_plan_log():
+    data = request.get_json(silent=True) or {}
+    try:
+        minutes = int(data.get("minutes", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "学習時間は数字で入力してください。"}), 400
+    if not 0 <= minutes <= 600:
+        return jsonify({"error": "学習時間は0〜600分で入力してください。"}), 400
+    feeling = str(data.get("feeling", "")).strip()[:30]
+    note = str(data.get("note", "")).strip()[:500]
+    plan = get_today_plan()
+    conn = get_db()
+    try:
+        conn.execute(
+            "INSERT INTO study_logs(student_id, plan_id, log_date, minutes, feeling, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (get_student_id(), plan["id"] if plan else None, japan_today(), minutes, feeling, note, utc_now())
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True})
+
+
+def create_revision_with_ai(plan):
+    completed = [t for t in plan["tasks"] if t["completed"]]
+    pending = [t for t in plan["tasks"] if not t["completed"]]
+    conn = get_db()
+    try:
+        logs = conn.execute(
+            "SELECT minutes, feeling, note, created_at FROM study_logs WHERE student_id=? AND log_date=? ORDER BY id DESC LIMIT 10",
+            (get_student_id(), japan_today())
+        ).fetchall()
+    finally:
+        conn.close()
+    prompt = f"""
+高校生の今日の学習計画を、現在の状況に合わせて見直す案を作ってください。
+元の計画: {json.dumps(plan, ensure_ascii=False)}
+完了したタスク: {json.dumps(completed, ensure_ascii=False)}
+未完了タスク: {json.dumps(pending, ensure_ascii=False)}
+今日の学習記録: {json.dumps([dict(x) for x in logs], ensure_ascii=False)}
+
+負担が大きい場合はタスク数や時間を減らし、遅れている場合も責めずに現実的な計画にしてください。
+完了済みの内容はtasksに含めず、これから取り組むタスクだけを返してください。
+合計時間は元の今日の学習時間の範囲内にしてください。
+JSONのみ:
+{{"reason":"変更する理由","tasks":[{{"subject":"英語","topic":"現在完了","title":"例文を2つ確認する","description":"意味と形を確認する","duration_minutes":10,"task_type":"study"}}]}}
+"""
+    system = "あなたは生徒の負担と継続しやすさを重視する学習コーチです。有効なJSONだけを返してください。"
+    _, raw = call_interaction(prompt, system_instruction=system)
+    data = parse_json(raw)
+    tasks = validate_plan_tasks(data.get("tasks"), plan["available_minutes"])
+    reason = str(data.get("reason", "今日の状況に合わせて計画を調整します。")).strip()[:500]
+    return reason, tasks
+
+
+@app.post("/api/study-plan/revise")
+def study_plan_revise():
+    try:
+        plan = get_today_plan()
+        if not plan:
+            return jsonify({"error": "先に今日の学習計画を作成してください。"}), 400
+        reason, tasks = create_revision_with_ai(plan)
+        conn = get_db()
+        try:
+            cur = conn.execute(
+                "INSERT INTO plan_revisions(student_id, plan_id, proposed_tasks, reason, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+                (get_student_id(), plan["id"], json.dumps(tasks, ensure_ascii=False), reason, utc_now())
+            )
+            revision_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify({"revision": {"id": revision_id, "reason": reason, "tasks": tasks}})
+    except Exception as e:
+        app.logger.exception("study plan revision error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+@app.post("/api/study-plan/revise/<int:revision_id>/approve")
+def study_plan_revision_approve(revision_id):
+    conn = get_db()
+    try:
+        revision = conn.execute(
+            "SELECT * FROM plan_revisions WHERE id=? AND student_id=? AND status='pending'",
+            (revision_id, get_student_id())
+        ).fetchone()
+        if not revision:
+            return jsonify({"error": "承認待ちの変更案が見つかりません。"}), 404
+        tasks = validate_plan_tasks(json.loads(revision["proposed_tasks"]), 300)
+        # 変更案を承認したら、未完了タスクを差し替える。完了済みタスクは残す。
+        conn.execute("DELETE FROM study_tasks WHERE plan_id=? AND completed=0", (revision["plan_id"],))
+        max_pos = conn.execute("SELECT COALESCE(MAX(position),0) AS n FROM study_tasks WHERE plan_id=?", (revision["plan_id"],)).fetchone()["n"]
+        for i, task in enumerate(tasks, start=1):
+            conn.execute(
+                """INSERT INTO study_tasks
+                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (revision["plan_id"], get_student_id(), max_pos+i, task["subject"], task["topic"], task["title"],
+                 task["description"], task["duration_minutes"], task["task_type"])
+            )
+        conn.execute("UPDATE plan_revisions SET status='approved', decided_at=? WHERE id=?", (utc_now(), revision_id))
+        conn.execute("UPDATE study_plans SET updated_at=? WHERE id=?", (utc_now(), revision["plan_id"]))
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        app.logger.exception("approve revision error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+    finally:
+        conn.close()
+    return jsonify({"plan": get_today_plan()})
+
+
+@app.post("/api/study-plan/revise/<int:revision_id>/reject")
+def study_plan_revision_reject(revision_id):
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "UPDATE plan_revisions SET status='rejected', decided_at=? WHERE id=? AND student_id=? AND status='pending'",
+            (utc_now(), revision_id, get_student_id())
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"error": "承認待ちの変更案が見つかりません。"}), 404
+    finally:
+        conn.close()
+    return jsonify({"ok": True})
+
+
 if __name__ == "__main__":
     print(f"使用モデル: {MODEL}")
     print("AI家庭教師サーバーを起動します。")
     app.run(debug=True, host="127.0.0.1", port=5000)
 
 # GitDoc自動更新テスト
+
+# PC2からの編集テスト
