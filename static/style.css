@@ -221,7 +221,5 @@ button:disabled { opacity: .55; cursor: wait; }
 .plan-flow-content h3 { margin: 3px 0 7px; }
 .plan-flow-content p { color: #9ca3af; line-height: 1.55; }
 .plan-flow-connector { text-align: center; color: #60a5fa; font-size: 24px; line-height: 1.5; }
-.task-progress-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 12px 0; }
-.task-timer { font-variant-numeric: tabular-nums; font-weight: 700; padding: 8px 11px; background: #0b1220; border-radius: 8px; }
 .task-question-progress { margin: 0 !important; }
-@media (max-width: 600px) { .plan-flow-node { padding: 11px; } .task-progress-controls { align-items: stretch; flex-direction: column; } }
+@media (max-width: 600px) { .plan-flow-node { padding: 11px; } }
