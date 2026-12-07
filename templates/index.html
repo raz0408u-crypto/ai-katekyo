@@ -441,6 +441,10 @@ loadLearningStats();
 
 // 表示順とキーボード操作の順序をそろえる
 const appMain = document.querySelector(".app");
+const profileSection = appMain.querySelector(".profile");
+const overviewSection = appMain.querySelector(".overview-grid");
+if (profileSection) appMain.appendChild(profileSection);
+if (overviewSection) appMain.appendChild(overviewSection);
 ["dailyPlanSection","chat-panel","problem-box"].forEach(id => {
   const element = document.getElementById(id);
   if (element) appMain.appendChild(element);
