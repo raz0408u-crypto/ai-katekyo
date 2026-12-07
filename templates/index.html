@@ -5,112 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>AI家庭教師</title>
   <link rel="stylesheet" href="/static/style.css">
-<style>
-/* 学習状況全体 */
-.learning-stats {
-    margin: 24px 0;
-    padding: 24px;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 16px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
-}
 
-.learning-stats h2 {
-    margin-top: 0;
-    margin-bottom: 20px;
-    font-size: 24px;
-    color: #1f2937;
-}
-
-.learning-stats h3 {
-    margin-top: 28px;
-    margin-bottom: 16px;
-    font-size: 18px;
-    color: #374151;
-}
-
-/* 学習実績のカード */
-.stats-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 12px;
-    margin-bottom: 24px;
-}
-
-.stats-summary p {
-    margin: 0;
-    padding: 18px;
-    background: #f3f6ff;
-    border: 1px solid #e0e7ff;
-    border-radius: 12px;
-    color: #374151;
-    font-size: 15px;
-    font-weight: bold;
-    line-height: 1.7;
-}
-
-/* グラフ */
-.stats-chart {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    margin: 16px 0 28px;
-}
-
-.stats-label {
-    margin-bottom: 8px;
-    color: #374151;
-    font-size: 14px;
-    line-height: 1.6;
-}
-
-.stats-track {
-    width: 100%;
-    height: 14px;
-    overflow: hidden;
-    background: #e5e7eb;
-    border-radius: 999px;
-}
-
-.stats-bar {
-    height: 100%;
-    background: linear-gradient(90deg, #60a5fa, #6366f1);
-    border-radius: 999px;
-    transition: width 0.4s ease;
-}
-
-/* 更新ボタン */
-#refreshStats {
-    padding: 10px 18px;
-    border: none;
-    border-radius: 10px;
-    background: #4f46e5;
-    color: white;
-    font-size: 14px;
-    cursor: pointer;
-    transition: background 0.2s ease;
-}
-
-#refreshStats:hover {
-    background: #4338ca;
-}
-
-/* スマホでも見やすくする */
-@media (max-width: 600px) {
-    .learning-stats {
-        padding: 16px;
-    }
-
-    .learning-stats h2 {
-        font-size: 21px;
-    }
-
-    .stats-summary {
-        grid-template-columns: 1fr;
-    }
-}
-</style>
 </head>
 <body>
   <main class="app">
@@ -119,7 +14,7 @@
         <h1>AI家庭教師</h1>
         <p id="status">接続確認中...</p>
       </div>
-      <div class="model">Groq</div>
+      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a></nav><div class="model">AI TUTOR</div></div>
     </header>
 
     <section class="profile">
@@ -127,7 +22,7 @@
       <div id="goal">目標を読み込み中...</div>
     </section>
     
-<section class="suggestions">
+<section class="suggestions" id="suggestions-section">
   <h2>学習おすすめ</h2>
 
   <div id="suggestionsList">
@@ -139,7 +34,7 @@
   </button>
 </section>
 
-<section class="learning-stats">
+<section class="learning-stats" id="learning-stats-section">
   <h2>学習状況</h2>
 
   <div id="learningStats">
@@ -195,14 +90,12 @@
   </div>
 </section>
 
-    <section id="chat" class="chat"></section>
-
-    <form id="chatForm" class="input-area">
+    <section class="chat-panel" id="chat-panel" aria-labelledby="chat-heading"><div class="section-heading"><h2 id="chat-heading">AIに質問する</h2><p>分からないところや、勉強の相談を気軽に入力してください。</p></div><section id="chat" class="chat" role="log" aria-live="polite" aria-relevant="additions"></section><form id="chatForm" class="input-area">
       <textarea id="message" rows="3" placeholder="質問や分からないところを書いてください"></textarea>
       <button type="submit">送信</button>
-    </form>
+    </form></section>
 
-    <section class="problem-box">
+    <section class="problem-box" id="problem-box">
       <h2>練習問題</h2>
       <div class="controls">
         <select id="subject">
@@ -543,6 +436,14 @@ loadLearningStats();
 
 
 // ------------------------------
+
+// 表示順とキーボード操作の順序をそろえる
+const appMain = document.querySelector(".app");
+["dailyPlanSection","chat-panel","problem-box","suggestions-section","learning-stats-section"].forEach(id => {
+  const element = document.getElementById(id);
+  if (element) appMain.appendChild(element);
+});
+
 // 今日の個別学習計画
 // ------------------------------
 let currentRevisionId = null;
