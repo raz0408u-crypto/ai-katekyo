@@ -391,3 +391,20 @@ button:hover { background: var(--primary-hover); filter: none; }
   html { scroll-behavior: auto; }
   body { transition: none; }
 }
+
+
+/* Top overview: recommendations and learning status */
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+.overview-grid > .suggestions,
+.overview-grid > .learning-stats {
+  min-width: 0;
+  height: 100%;
+}
+@media (max-width: 760px) {
+  .overview-grid { grid-template-columns: 1fr; gap: 14px; }
+}
