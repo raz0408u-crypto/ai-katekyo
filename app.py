@@ -994,6 +994,11 @@ def normalize_task_material(data):
     return material
 
 
+def public_task_material(material):
+    # 正解はサーバー側に保持し、ブラウザには返さない
+    return {key: value for key, value in material.items() if key != "answer"}
+
+
 def generate_first_task_material(task):
     mastery = [
         item for item in get_mastery()
@@ -1156,7 +1161,7 @@ def study_task_start(task_id):
             finally:
                 conn.close()
 
-        return jsonify({"task": task, "material": material})
+        return jsonify({"task": task, "material": public_task_material(material)})
     except Exception as e:
         app.logger.exception("study task start error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
@@ -1230,7 +1235,7 @@ def study_task_answer(task_id):
             "feedback": feedback,
             "reason": reason,
             "mastery_level": level,
-            "material": next_material
+            "material": public_task_material(next_material)
         })
     except Exception as e:
         app.logger.exception("study task answer error")
