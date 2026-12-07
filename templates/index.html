@@ -441,7 +441,7 @@ loadLearningStats();
 
 // 表示順とキーボード操作の順序をそろえる
 const appMain = document.querySelector(".app");
-["dailyPlanSection","chat-panel","problem-box","suggestions-section","learning-stats-section"].forEach(id => {
+["dailyPlanSection","chat-panel","problem-box"].forEach(id => {
   const element = document.getElementById(id);
   if (element) appMain.appendChild(element);
 });
