@@ -14,7 +14,7 @@
         <h1>AI家庭教師</h1>
         <p id="status">接続確認中...</p>
       </div>
-      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a></nav><div class="header-actions"><button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false" aria-label="ダークモードに切り替え">🌙 ダークモード</button><div class="model">AI TUTOR</div></div></div>
+      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
     </header>
 
     <section class="profile">
@@ -824,27 +824,7 @@ loadTodayPlan();
 
 </script>
 
-<script>
-(() => {
-  const key = "aiTutorTheme";
-  const button = document.getElementById("themeToggle");
-  const applyTheme = (theme) => {
-    document.documentElement.dataset.theme = theme;
-    const dark = theme === "dark";
-    button.textContent = dark ? "☀️ ライトモード" : "🌙 ダークモード";
-    button.setAttribute("aria-pressed", String(dark));
-    button.setAttribute("aria-label", dark ? "ライトモードに切り替え" : "ダークモードに切り替え");
-  };
-  let saved = "light";
-  try { saved = localStorage.getItem(key) || "light"; } catch (_) {}
-  applyTheme(saved === "dark" ? "dark" : "light");
-  button.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(next);
-    try { localStorage.setItem(key, next); } catch (_) {}
-  });
-})();
-</script>
+
 
 </body>
 </html>
