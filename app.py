@@ -144,6 +144,14 @@ def init_db():
         updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS study_task_progress (
+        task_id INTEGER PRIMARY KEY,
+        student_id TEXT NOT NULL,
+        elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+        answered_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS study_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id TEXT NOT NULL,
@@ -167,6 +175,10 @@ def init_db():
         decided_at TEXT
     );
     """)
+    task_columns = {row["name"] for row in conn.execute("PRAGMA table_info(study_tasks)").fetchall()}
+    if "target_questions" not in task_columns:
+        conn.execute("ALTER TABLE study_tasks ADD COLUMN target_questions INTEGER NOT NULL DEFAULT 0")
+    conn.commit()
     conn.close()
 
 
@@ -840,7 +852,8 @@ def validate_plan_tasks(tasks, total_minutes):
             "title": title,
             "description": str(task.get("description", "")).strip()[:500],
             "duration_minutes": minutes,
-            "task_type": str(task.get("task_type", "study")).strip()[:30] or "study"
+            "task_type": str(task.get("task_type", "study")).strip()[:30] or "study",
+            "target_questions": max(0, min(30, int(task.get("target_questions", 0) or 0)))
         })
     if not clean:
         raise ValueError("有効な学習タスクがありませんでした。")
@@ -886,13 +899,14 @@ def make_plan_with_ai(available_minutes, daily_goal=""):
 - 苦手分野や理解度の低い分野を優先しつつ、必要なら新しい学習も入れる。
 - 集中が続きやすいよう、学習内容を具体的な小さな行動に分ける。
 - 休憩を入れる場合は task_type を break にする。
+- 問題演習タスクには target_questions に問題数を設定する（例: 3問なら3）。それ以外は0にする。
 - 目標が未設定でも無理のない計画を作る。
 
 次のJSONだけを返してください。
 {{
   "daily_goal": "今日の短い目標",
   "tasks": [
-    {{"subject":"数学","topic":"二次関数","title":"基本問題を3問解く","description":"教科書の例題を確認してから取り組む","duration_minutes":15,"task_type":"study"}}
+    {{"subject":"数学","topic":"二次関数","title":"基本問題を3問解く","description":"教科書の例題を確認してから取り組む","duration_minutes":15,"task_type":"study","target_questions":3}}
   ]
 }}
 """
@@ -932,10 +946,10 @@ def save_plan(plan_date, goal, available_minutes, tasks):
         for task in tasks:
             conn.execute(
                 """INSERT INTO study_tasks
-                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type, target_questions)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (plan_id, get_student_id(), task["position"], task["subject"], task["topic"],
-                 task["title"], task["description"], task["duration_minutes"], task["task_type"])
+                 task["title"], task["description"], task["duration_minutes"], task["task_type"], task["target_questions"])
             )
         conn.commit()
         return plan_id
@@ -987,6 +1001,7 @@ def normalize_task_material(data):
         "answer": str(data.get("answer", "")).strip()[:1000],
         "hint": str(data.get("hint", "")).strip()[:1000],
         "difficulty": str(data.get("difficulty", "基礎")).strip()[:30],
+        "review_material": str(data.get("review_material", "")).strip()[:2000],
     }
 
     if not material["explanation"] or not material["question"] or not material["answer"]:
@@ -1073,7 +1088,7 @@ def evaluate_task_answer_and_create_next(task, material, user_answer):
 {json.dumps(attempts, ensure_ascii=False)}
 
 次の方針で判断してください。
-- 間違えた場合: どこを勘違いしたかをやさしく説明し、少し簡単な類題を作る。
+- 間違えた場合: どこを勘違いしたかをやさしく説明し、次の問題とは別に復習教材を必ず作る。復習教材には原因、短い解説、重要ポイント、確認用ミニ例題を含める。
 - 正解した場合: 短く肯定し、理解が進んでいれば少しだけ難しい問題に進む。
 - 同じ間違いが続いている場合: 問題を増やすだけでなく、説明の切り口を変える。
 - 次の教材も同じ教科・単元の学習目標に沿わせる。
@@ -1085,6 +1100,7 @@ JSONのみ:
   "feedback": "生徒への短い声かけ",
   "reason": "正誤の理由と理解してほしいポイント",
   "mastery_level": 0,
+  "review_material": "不正解の場合は原因・解説・重要ポイント・確認用ミニ例題を含む復習教材。正解の場合は空文字。",
   "next_material": {{
     "title": "次の学習テーマ",
     "explanation": "今回の回答に合わせた解説",
@@ -1113,6 +1129,7 @@ mastery_levelは0〜5の整数、correctはtrueまたはfalseです。
 
     result["feedback"] = str(result.get("feedback", "")).strip()[:1000]
     result["reason"] = str(result.get("reason", "")).strip()[:2000]
+    result["review_material"] = str(result.get("review_material", "")).strip()[:2000]
     result["next_material"] = normalize_task_material(result.get("next_material"))
     return result
 
@@ -1226,20 +1243,71 @@ def study_task_answer(task_id):
                 """,
                 (json.dumps(next_material, ensure_ascii=False), utc_now(), task_id, get_student_id())
             )
+            conn.execute(
+                """
+                INSERT INTO study_task_progress(task_id, student_id, answered_count, updated_at)
+                VALUES (?, ?, 1, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    answered_count=study_task_progress.answered_count+1,
+                    updated_at=excluded.updated_at
+                """,
+                (task_id, get_student_id(), utc_now())
+            )
             conn.commit()
         finally:
             conn.close()
+
+        progress_conn = get_db()
+        try:
+            progress_row = progress_conn.execute(
+                "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+            progress = dict(progress_row) if progress_row else {"elapsed_seconds": 0, "answered_count": 0}
+        finally:
+            progress_conn.close()
 
         return jsonify({
             "correct": correct,
             "feedback": feedback,
             "reason": reason,
             "mastery_level": level,
-            "material": public_task_material(next_material)
+            "review_material": result["review_material"],
+            "material": public_task_material(next_material),
+            "progress": progress
         })
     except Exception as e:
         app.logger.exception("study task answer error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+
+@app.post("/api/study-task/<int:task_id>/progress")
+def study_task_progress_save(task_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        elapsed = max(0, min(86400, int(data.get("elapsed_seconds", 0))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "学習時間の値が正しくありません。"}), 400
+    conn = get_db()
+    try:
+        task = conn.execute(
+            "SELECT id FROM study_tasks WHERE id=? AND student_id=?",
+            (task_id, get_student_id())
+        ).fetchone()
+        if not task:
+            return jsonify({"error": "学習タスクが見つかりません。"}), 404
+        conn.execute(
+            """INSERT INTO study_task_progress(task_id, student_id, elapsed_seconds, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(task_id) DO UPDATE SET
+                elapsed_seconds=excluded.elapsed_seconds, updated_at=excluded.updated_at""",
+            (task_id, get_student_id(), elapsed, utc_now())
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "elapsed_seconds": elapsed})
 
 
 @app.post("/api/study-plan/task/complete")
@@ -1364,10 +1432,10 @@ def study_plan_revision_approve(revision_id):
         for i, task in enumerate(tasks, start=1):
             conn.execute(
                 """INSERT INTO study_tasks
-                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (plan_id, student_id, position, subject, topic, title, description, duration_minutes, task_type, target_questions)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (revision["plan_id"], get_student_id(), max_pos+i, task["subject"], task["topic"], task["title"],
-                 task["description"], task["duration_minutes"], task["task_type"])
+                 task["description"], task["duration_minutes"], task["task_type"], task["target_questions"])
             )
         conn.execute("UPDATE plan_revisions SET status='approved', decided_at=? WHERE id=?", (utc_now(), revision_id))
         conn.execute("UPDATE study_plans SET updated_at=? WHERE id=?", (utc_now(), revision["plan_id"]))
