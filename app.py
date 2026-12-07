@@ -136,6 +136,14 @@ def init_db():
         FOREIGN KEY(plan_id) REFERENCES study_plans(id)
     );
 
+    CREATE TABLE IF NOT EXISTS study_task_materials (
+        task_id INTEGER PRIMARY KEY,
+        student_id TEXT NOT NULL,
+        material_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS study_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id TEXT NOT NULL,
@@ -910,6 +918,10 @@ def save_plan(plan_date, goal, available_minutes, tasks):
                 "UPDATE study_plans SET daily_goal=?, available_minutes=?, status='active', updated_at=? WHERE id=?",
                 (goal, available_minutes, utc_now(), plan_id)
             )
+            conn.execute(
+                "DELETE FROM study_task_materials WHERE task_id IN (SELECT id FROM study_tasks WHERE plan_id = ?)",
+                (plan_id,)
+            )
             conn.execute("DELETE FROM study_tasks WHERE plan_id = ?", (plan_id,))
         else:
             cur = conn.execute(
@@ -956,6 +968,272 @@ def study_plan_generate():
         return jsonify({"plan": get_today_plan()})
     except Exception as e:
         app.logger.exception("study plan generation error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+def normalize_task_material(data):
+    if not isinstance(data, dict):
+        raise ValueError("AIが教材を正しく作成できませんでした。")
+
+    key_points = data.get("key_points", [])
+    if not isinstance(key_points, list):
+        key_points = []
+
+    material = {
+        "title": str(data.get("title", "今回の学習")).strip()[:120],
+        "explanation": str(data.get("explanation", "")).strip()[:3000],
+        "key_points": [str(x).strip()[:300] for x in key_points[:8] if str(x).strip()],
+        "question": str(data.get("question", "")).strip()[:2000],
+        "answer": str(data.get("answer", "")).strip()[:1000],
+        "hint": str(data.get("hint", "")).strip()[:1000],
+        "difficulty": str(data.get("difficulty", "基礎")).strip()[:30],
+    }
+
+    if not material["explanation"] or not material["question"] or not material["answer"]:
+        raise ValueError("教材に必要な情報が不足しています。もう一度お試しください。")
+    return material
+
+
+def generate_first_task_material(task):
+    mastery = [
+        item for item in get_mastery()
+        if item.get("subject") == task["subject"] and item.get("topic") == task["topic"]
+    ]
+    attempts = [
+        item for item in get_attempts(limit=30)
+        if item.get("subject") == task["subject"] and item.get("topic") == task["topic"]
+    ][:10]
+
+    prompt = f"""
+高校生向けの個別学習教材を1セット作ってください。
+
+【今回の学習タスク】
+教科: {task["subject"]}
+単元: {task["topic"]}
+タスク名: {task["title"]}
+説明: {task["description"]}
+予定時間: {task["duration_minutes"]}分
+
+【この生徒の理解度】
+{json.dumps(mastery, ensure_ascii=False)}
+【この生徒の最近の回答】
+{json.dumps(attempts, ensure_ascii=False)}
+
+生徒が自分で考えられるよう、短い解説のあとに最初の問題を1問出してください。
+過去の間違いがある場合は、その弱点を意識した内容にしてください。
+問題の答えはJSONのanswerに入れ、画面では最初に表示しない前提です。
+高校生に分かる簡単な日本語を使ってください。
+
+JSONのみ:
+{{
+  "title": "今回の学習テーマ",
+  "explanation": "最初に読む短い解説",
+  "key_points": ["重要ポイント1", "重要ポイント2"],
+  "question": "最初の問題",
+  "answer": "正解",
+  "hint": "考えるためのヒント",
+  "difficulty": "基礎"
+}}
+"""
+    system = "あなたは高校生専用の個別指導教師です。有効なJSONオブジェクトだけを返してください。"
+    _, raw = call_interaction(prompt, system_instruction=system)
+    return normalize_task_material(parse_json(raw))
+
+
+def evaluate_task_answer_and_create_next(task, material, user_answer):
+    mastery = [
+        item for item in get_mastery()
+        if item.get("subject") == task["subject"] and item.get("topic") == task["topic"]
+    ]
+    attempts = [
+        item for item in get_attempts(limit=30)
+        if item.get("subject") == task["subject"] and item.get("topic") == task["topic"]
+    ][:10]
+
+    prompt = f"""
+高校生の回答を評価し、その結果に合わせた次の教材を作成してください。
+
+【学習タスク】
+教科: {task["subject"]}
+単元: {task["topic"]}
+タスク名: {task["title"]}
+
+【現在の教材】
+{json.dumps(material, ensure_ascii=False)}
+【生徒の回答】
+{user_answer}
+【現在の理解度】
+{json.dumps(mastery, ensure_ascii=False)}
+【最近の回答履歴】
+{json.dumps(attempts, ensure_ascii=False)}
+
+次の方針で判断してください。
+- 間違えた場合: どこを勘違いしたかをやさしく説明し、少し簡単な類題を作る。
+- 正解した場合: 短く肯定し、理解が進んでいれば少しだけ難しい問題に進む。
+- 同じ間違いが続いている場合: 問題を増やすだけでなく、説明の切り口を変える。
+- 次の教材も同じ教科・単元の学習目標に沿わせる。
+- answerには次の問題の正解を入れる。画面では最初に表示しない。
+
+JSONのみ:
+{{
+  "correct": true,
+  "feedback": "生徒への短い声かけ",
+  "reason": "正誤の理由と理解してほしいポイント",
+  "mastery_level": 0,
+  "next_material": {{
+    "title": "次の学習テーマ",
+    "explanation": "今回の回答に合わせた解説",
+    "key_points": ["重要ポイント"],
+    "question": "次の問題",
+    "answer": "正解",
+    "hint": "ヒント",
+    "difficulty": "基礎"
+  }}
+}}
+mastery_levelは0〜5の整数、correctはtrueまたはfalseです。
+"""
+    system = "あなたは回答内容から理解度を判断する高校生向け個別指導AIです。有効なJSONだけを返してください。"
+    _, raw = call_interaction(prompt, system_instruction=system)
+    result = parse_json(raw)
+
+    correct_value = result.get("correct", False)
+    if isinstance(correct_value, str):
+        correct_value = correct_value.strip().lower() in ("true", "1", "yes")
+    result["correct"] = bool(correct_value)
+
+    try:
+        result["mastery_level"] = max(0, min(5, int(result.get("mastery_level", 0))))
+    except (TypeError, ValueError):
+        result["mastery_level"] = 0
+
+    result["feedback"] = str(result.get("feedback", "")).strip()[:1000]
+    result["reason"] = str(result.get("reason", "")).strip()[:2000]
+    result["next_material"] = normalize_task_material(result.get("next_material"))
+    return result
+
+
+@app.post("/api/study-task/<int:task_id>/start")
+def study_task_start(task_id):
+    try:
+        conn = get_db()
+        try:
+            task_row = conn.execute(
+                "SELECT * FROM study_tasks WHERE id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+            if not task_row:
+                return jsonify({"error": "学習タスクが見つかりません。"}), 404
+            task = dict(task_row)
+            if task["task_type"] == "break":
+                return jsonify({"error": "休憩タスクには学習教材はありません。"}), 400
+
+            saved = conn.execute(
+                "SELECT material_json FROM study_task_materials WHERE task_id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if saved:
+            material = normalize_task_material(json.loads(saved["material_json"]))
+        else:
+            material = generate_first_task_material(task)
+            conn = get_db()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO study_task_materials
+                    (task_id, student_id, material_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(task_id) DO UPDATE SET
+                        student_id=excluded.student_id,
+                        material_json=excluded.material_json,
+                        updated_at=excluded.updated_at
+                    """,
+                    (task_id, get_student_id(), json.dumps(material, ensure_ascii=False), utc_now(), utc_now())
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+        return jsonify({"task": task, "material": material})
+    except Exception as e:
+        app.logger.exception("study task start error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+@app.post("/api/study-task/<int:task_id>/answer")
+def study_task_answer(task_id):
+    try:
+        data = request.get_json(silent=True) or {}
+        user_answer = str(data.get("user_answer", "")).strip()
+        if not user_answer:
+            return jsonify({"error": "回答を入力してください。"}), 400
+
+        conn = get_db()
+        try:
+            task_row = conn.execute(
+                "SELECT * FROM study_tasks WHERE id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+            if not task_row:
+                return jsonify({"error": "学習タスクが見つかりません。"}), 404
+            task = dict(task_row)
+
+            material_row = conn.execute(
+                "SELECT material_json FROM study_task_materials WHERE task_id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+            if not material_row:
+                return jsonify({"error": "教材が見つかりません。先に学習を開始してください。"}), 400
+            material = normalize_task_material(json.loads(material_row["material_json"]))
+        finally:
+            conn.close()
+
+        result = evaluate_task_answer_and_create_next(task, material, user_answer)
+        next_material = result["next_material"]
+        feedback = result["feedback"]
+        reason = result["reason"]
+        level = result["mastery_level"]
+        correct = result["correct"]
+
+        update_mastery(task["subject"], task["topic"], level, feedback)
+
+        conn = get_db()
+        try:
+            conn.execute(
+                """
+                INSERT INTO attempts
+                (student_id, subject, topic, question, answer, correct, feedback, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    get_student_id(), task["subject"], task["topic"],
+                    material["question"], user_answer, int(correct),
+                    f"{feedback}\\n{reason}", utc_now()
+                )
+            )
+            conn.execute(
+                """
+                UPDATE study_task_materials
+                SET material_json=?, updated_at=?
+                WHERE task_id=? AND student_id=?
+                """,
+                (json.dumps(next_material, ensure_ascii=False), utc_now(), task_id, get_student_id())
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return jsonify({
+            "correct": correct,
+            "feedback": feedback,
+            "reason": reason,
+            "mastery_level": level,
+            "material": next_material
+        })
+    except Exception as e:
+        app.logger.exception("study task answer error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
 
 
@@ -1072,6 +1350,10 @@ def study_plan_revision_approve(revision_id):
             return jsonify({"error": "承認待ちの変更案が見つかりません。"}), 404
         tasks = validate_plan_tasks(json.loads(revision["proposed_tasks"]), 300)
         # 変更案を承認したら、未完了タスクを差し替える。完了済みタスクは残す。
+        conn.execute(
+            "DELETE FROM study_task_materials WHERE task_id IN (SELECT id FROM study_tasks WHERE plan_id=? AND completed=0)",
+            (revision["plan_id"],)
+        )
         conn.execute("DELETE FROM study_tasks WHERE plan_id=? AND completed=0", (revision["plan_id"],))
         max_pos = conn.execute("SELECT COALESCE(MAX(position),0) AS n FROM study_tasks WHERE plan_id=?", (revision["plan_id"],)).fetchone()["n"]
         for i, task in enumerate(tasks, start=1):
