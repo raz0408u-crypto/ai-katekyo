@@ -560,7 +560,6 @@ function renderPlan(plan) {
     container.textContent = "まだ今日の計画はありません。上のボタンから作成できます。";
     return;
   }
-
   const summary = document.createElement("div");
   summary.className = "plan-summary";
   const goal = document.createElement("h3");
@@ -570,29 +569,39 @@ function renderPlan(plan) {
   summary.append(goal, time);
   container.appendChild(summary);
 
-  const tasks = document.createElement("div");
-  tasks.className = "plan-task-list";
-  (plan.tasks || []).forEach(task => {
-    const card = document.createElement("div");
-    card.className = "plan-task" + (task.completed ? " is-completed" : "");
-    const label = document.createElement("label");
-    label.className = "plan-task-check";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = Boolean(task.completed);
-    checkbox.addEventListener("change", () => updateTaskCompletion(task.id, checkbox.checked));
-    const title = document.createElement("span");
+  const flow = document.createElement("div");
+  flow.className = "plan-flow";
+  (plan.tasks || []).forEach((task, index) => {
+    const node = document.createElement("section");
+    node.className = "plan-flow-node" + (task.completed ? " is-completed" : "");
+    const number = document.createElement("span");
+    number.className = "plan-flow-number";
+    number.textContent = task.completed ? "✓" : String(index + 1);
+    const content = document.createElement("div");
+    content.className = "plan-flow-content";
+    const title = document.createElement("h3");
     title.textContent = task.title;
-    label.append(checkbox, title);
     const meta = document.createElement("p");
-    const subjectTopic = [task.subject, task.topic].filter(Boolean).join("：");
-    meta.textContent = `${subjectTopic ? subjectTopic + " / " : ""}${task.duration_minutes}分${task.task_type === "break" ? " / 休憩" : ""}`;
-    const desc = document.createElement("p");
-    desc.textContent = task.description || "";
-    card.append(label, meta);
-    if (task.description) card.appendChild(desc);
-
+    const topic = [task.subject, task.topic].filter(Boolean).join("：");
+    meta.textContent = `${topic ? topic + " / " : ""}${task.duration_minutes}分${task.target_questions ? " / " + task.target_questions + "問" : ""}${task.task_type === "break" ? " / 休憩" : ""}`;
+    content.append(title, meta);
+    if (task.description) {
+      const desc = document.createElement("p");
+      desc.textContent = task.description;
+      content.appendChild(desc);
+    }
     if (task.task_type !== "break") {
+      const controls = document.createElement("div");
+      controls.className = "task-progress-controls";
+      const timer = document.createElement("div");
+      timer.className = "task-timer";
+      timer.textContent = "学習時間 00:00";
+      const timerButton = document.createElement("button");
+      timerButton.type = "button";
+      timerButton.textContent = "タイマー開始";
+      const counter = document.createElement("p");
+      counter.className = "task-question-progress";
+      counter.textContent = `回答数：0 / ${task.target_questions || "—"}問`;
       const startButton = document.createElement("button");
       startButton.type = "button";
       startButton.className = "task-start-button";
@@ -600,19 +609,80 @@ function renderPlan(plan) {
       const learningArea = document.createElement("div");
       learningArea.className = "task-learning";
       learningArea.hidden = true;
-      startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton));
-      card.append(startButton, learningArea);
+      timerButton.addEventListener("click", () => toggleTaskTimer(task, timer, timerButton));
+      startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton, counter));
+      controls.append(timer, timerButton, counter);
+      content.append(controls, startButton, learningArea);
+      loadTaskProgress(task, timer, counter);
     }
-
-    tasks.appendChild(card);
+    const checkLabel = document.createElement("label");
+    checkLabel.className = "plan-task-check";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(task.completed);
+    checkbox.addEventListener("change", () => updateTaskCompletion(task.id, checkbox.checked));
+    const checkText = document.createElement("span");
+    checkText.textContent = "タスク完了を手動で記録";
+    checkLabel.append(checkbox, checkText);
+    content.appendChild(checkLabel);
+    node.append(number, content);
+    flow.appendChild(node);
+    if (index < plan.tasks.length - 1) {
+      const connector = document.createElement("div");
+      connector.className = "plan-flow-connector";
+      connector.textContent = "↓";
+      flow.appendChild(connector);
+    }
   });
-  container.appendChild(tasks);
-
+  container.appendChild(flow);
   const done = (plan.tasks || []).filter(t => t.completed).length;
   const progress = document.createElement("p");
   progress.className = "plan-progress";
   progress.textContent = `進捗：${done} / ${(plan.tasks || []).length} タスク完了`;
   container.appendChild(progress);
+}
+
+const taskTimers = new Map();
+function formatClock(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+}
+async function saveTaskProgress(taskId, elapsed) {
+  await fetch(`/api/study-task/${taskId}/progress`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({elapsed_seconds: elapsed})
+  });
+}
+function loadTaskProgress(task, timer, counter) {
+  fetch(`/api/study-task/${task.id}/start`, {method: "POST"})
+    .then(r => r.json()).then(data => {
+      if (!data.progress) return;
+      const elapsed = Number(data.progress.elapsed_seconds || 0);
+      timer.textContent = "学習時間 " + formatClock(elapsed);
+      counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
+    }).catch(() => {});
+}
+function toggleTaskTimer(task, timer, button) {
+  let state = taskTimers.get(task.id);
+  if (state && state.interval) {
+    clearInterval(state.interval);
+    state.interval = null;
+    button.textContent = "タイマー再開";
+    saveTaskProgress(task.id, state.elapsed);
+    return;
+  }
+  if (!state) state = {elapsed: 0, interval: null, lastSaved: 0};
+  state.interval = setInterval(() => {
+    state.elapsed += 1;
+    timer.textContent = "学習時間 " + formatClock(state.elapsed);
+    if (state.elapsed - state.lastSaved >= 10) {
+      state.lastSaved = state.elapsed;
+      saveTaskProgress(task.id, state.elapsed);
+    }
+  }, 1000);
+  taskTimers.set(task.id, state);
+  button.textContent = "一時停止";
 }
 
 function renderTaskMaterial(task, area, material, notice = "") {
@@ -685,7 +755,12 @@ function renderTaskMaterial(task, area, material, notice = "") {
         (data.feedback || "") + "\\n" +
         (data.reason || "") + "\\n理解度: " + data.mastery_level + "/5";
 
-      renderTaskMaterial(task, area, data.material, feedbackText);
+      const review = data.review_material ? "\n\n【AIが追加した復習教材】\n" + data.review_material : "";
+      renderTaskMaterial(task, area, data.material, feedbackText + review);
+      if (counter) {
+        const current = Number(data.progress?.answered_count || 0);
+        counter.textContent = `回答数：${current} / ${task.target_questions || "—"}問`;
+      }
       loadLearningStats();
       loadSuggestions();
     } catch (error) {
@@ -699,7 +774,7 @@ function renderTaskMaterial(task, area, material, notice = "") {
   area.append(questionHeading, question, hint, answerLabel, submit, result);
 }
 
-async function startTaskLearning(task, area, button) {
+async function startTaskLearning(task, area, button, counter) {
   button.disabled = true;
   button.textContent = "教材を準備しています...";
   area.hidden = false;
@@ -710,6 +785,7 @@ async function startTaskLearning(task, area, button) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "教材の取得に失敗しました");
     button.textContent = "学習を続ける";
+    if (counter && data.progress) counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
     renderTaskMaterial(task, area, data.material);
   } catch (error) {
     area.textContent = "エラー：" + error.message;
