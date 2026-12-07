@@ -376,9 +376,6 @@ button:hover { background: var(--primary-hover); filter: none; }
   box-shadow: 0 0 0 6px var(--focus-yellow);
   outline-offset: 2px;
 }
-:root[data-theme="dark"] :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
-  outline-color: #fff;
-}
 @media (max-width: 760px) {
   .app { padding: 20px 14px 40px; }
   header { flex-direction: column; align-items: stretch; }
