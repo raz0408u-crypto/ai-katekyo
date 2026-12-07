@@ -591,6 +591,19 @@ function renderPlan(plan) {
     desc.textContent = task.description || "";
     card.append(label, meta);
     if (task.description) card.appendChild(desc);
+
+    if (task.task_type !== "break") {
+      const startButton = document.createElement("button");
+      startButton.type = "button";
+      startButton.className = "task-start-button";
+      startButton.textContent = "学習を始める";
+      const learningArea = document.createElement("div");
+      learningArea.className = "task-learning";
+      learningArea.hidden = true;
+      startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton));
+      card.append(startButton, learningArea);
+    }
+
     tasks.appendChild(card);
   });
   container.appendChild(tasks);
@@ -600,6 +613,110 @@ function renderPlan(plan) {
   progress.className = "plan-progress";
   progress.textContent = `進捗：${done} / ${(plan.tasks || []).length} タスク完了`;
   container.appendChild(progress);
+}
+
+function renderTaskMaterial(task, area, material, notice = "") {
+  area.replaceChildren();
+  area.hidden = false;
+
+  const heading = document.createElement("h3");
+  heading.textContent = material.title || task.title;
+
+  const explanation = document.createElement("p");
+  explanation.className = "task-material-explanation";
+  explanation.textContent = material.explanation || "";
+
+  const points = document.createElement("ul");
+  (material.key_points || []).forEach(point => {
+    const item = document.createElement("li");
+    item.textContent = point;
+    points.appendChild(item);
+  });
+
+  const questionHeading = document.createElement("h4");
+  questionHeading.textContent = "問題";
+
+  const question = document.createElement("p");
+  question.className = "task-material-question";
+  question.textContent = material.question || "";
+
+  const hint = document.createElement("details");
+  const hintSummary = document.createElement("summary");
+  hintSummary.textContent = "ヒントを見る";
+  const hintText = document.createElement("p");
+  hintText.textContent = material.hint || "まずは解説の重要ポイントを確認しよう。";
+  hint.append(hintSummary, hintText);
+
+  const answerLabel = document.createElement("label");
+  answerLabel.className = "task-answer-label";
+  answerLabel.textContent = "あなたの回答";
+  const answerInput = document.createElement("textarea");
+  answerInput.rows = 3;
+  answerInput.placeholder = "ここに回答を書いてね";
+  answerLabel.appendChild(answerInput);
+
+  const submit = document.createElement("button");
+  submit.type = "button";
+  submit.textContent = "回答して次の教材へ";
+  const result = document.createElement("div");
+  result.className = "task-answer-result";
+  if (notice) result.textContent = notice;
+
+  submit.addEventListener("click", async () => {
+    const userAnswer = answerInput.value.trim();
+    if (!userAnswer) {
+      result.textContent = "回答を入力してください。";
+      return;
+    }
+
+    submit.disabled = true;
+    result.textContent = "回答を分析して、次の教材を準備しています...";
+    try {
+      const response = await fetch(`/api/study-task/${task.id}/answer`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({user_answer: userAnswer})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "回答の送信に失敗しました");
+
+      const feedbackText =
+        (data.correct ? "正解！ " : "もう一度確認しよう。 ") +
+        (data.feedback || "") + "\\n" +
+        (data.reason || "") + "\\n理解度: " + data.mastery_level + "/5";
+
+      renderTaskMaterial(task, area, data.material, feedbackText);
+      loadLearningStats();
+      loadSuggestions();
+    } catch (error) {
+      result.textContent = "エラー：" + error.message;
+      submit.disabled = false;
+    }
+  });
+
+  area.append(heading, explanation);
+  if (points.childElementCount) area.appendChild(points);
+  area.append(questionHeading, question, hint, answerLabel, submit, result);
+}
+
+async function startTaskLearning(task, area, button) {
+  button.disabled = true;
+  button.textContent = "教材を準備しています...";
+  area.hidden = false;
+  area.textContent = "このタスクに合わせた解説と問題を作成しています...";
+
+  try {
+    const response = await fetch(`/api/study-task/${task.id}/start`, {method: "POST"});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "教材の取得に失敗しました");
+    button.textContent = "学習を続ける";
+    renderTaskMaterial(task, area, data.material);
+  } catch (error) {
+    area.textContent = "エラー：" + error.message;
+    button.textContent = "もう一度試す";
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadTodayPlan() {
