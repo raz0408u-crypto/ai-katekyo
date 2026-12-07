@@ -162,9 +162,6 @@
   </div>
 
   <div class="plan-create-controls">
-    <label>今日使える時間（分）
-      <input id="availableMinutes" type="number" min="10" max="300" value="30">
-    </label>
     <label>今日の希望・目標（任意）
       <input id="dailyGoalInput" type="text" maxlength="200" placeholder="例：数学の二次関数を復習したい">
     </label>
@@ -177,9 +174,6 @@
   <div class="plan-log">
     <h3>今日の学習記録</h3>
     <div class="plan-log-controls">
-      <label>実際に勉強した時間（分）
-        <input id="studyLogMinutes" type="number" min="0" max="600" value="0">
-      </label>
       <label>今日の取り組みやすさ
         <select id="studyLogFeeling">
           <option value="">選択しない</option>
@@ -564,9 +558,7 @@ function renderPlan(plan) {
   summary.className = "plan-summary";
   const goal = document.createElement("h3");
   goal.textContent = plan.daily_goal || "今日の学習目標";
-  const time = document.createElement("p");
-  time.textContent = `予定時間：${plan.available_minutes}分`;
-  summary.append(goal, time);
+  summary.append(goal);
   container.appendChild(summary);
 
   const flow = document.createElement("div");
@@ -583,7 +575,7 @@ function renderPlan(plan) {
     title.textContent = task.title;
     const meta = document.createElement("p");
     const topic = [task.subject, task.topic].filter(Boolean).join("：");
-    meta.textContent = `${topic ? topic + " / " : ""}${task.duration_minutes}分${task.target_questions ? " / " + task.target_questions + "問" : ""}${task.task_type === "break" ? " / 休憩" : ""}`;
+    meta.textContent = `${topic ? topic + " / " : ""}${task.target_questions ? "目標： " + task.target_questions + "問" : (task.task_type === "break" ? "休憩" : "自分のペースで進めよう")}`;
     content.append(title, meta);
     if (task.description) {
       const desc = document.createElement("p");
@@ -593,15 +585,11 @@ function renderPlan(plan) {
     if (task.task_type !== "break") {
       const controls = document.createElement("div");
       controls.className = "task-progress-controls";
-      const timer = document.createElement("div");
-      timer.className = "task-timer";
-      timer.textContent = "学習時間 00:00";
-      const timerButton = document.createElement("button");
-      timerButton.type = "button";
-      timerButton.textContent = "タイマー開始";
       const counter = document.createElement("p");
       counter.className = "task-question-progress";
-      counter.textContent = `回答数：0 / ${task.target_questions || "—"}問`;
+      counter.textContent = task.target_questions
+        ? `回答数：0 / ${task.target_questions}問`
+        : "回答数：0問";
       const startButton = document.createElement("button");
       startButton.type = "button";
       startButton.className = "task-start-button";
@@ -609,11 +597,10 @@ function renderPlan(plan) {
       const learningArea = document.createElement("div");
       learningArea.className = "task-learning";
       learningArea.hidden = true;
-      timerButton.addEventListener("click", () => toggleTaskTimer(task, timer, timerButton));
       startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton, counter));
-      controls.append(timer, timerButton, counter);
+      controls.appendChild(counter);
       content.append(controls, startButton, learningArea);
-      loadTaskProgress(task, timer, counter);
+      loadTaskProgress(task, counter);
     }
     const checkLabel = document.createElement("label");
     checkLabel.className = "plan-task-check";
@@ -642,73 +629,29 @@ function renderPlan(plan) {
   container.appendChild(progress);
 }
 
-const taskTimers = new Map();
-function formatClock(seconds) {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
-}
-async function saveTaskProgress(taskId, elapsed) {
-  await fetch(`/api/study-task/${taskId}/progress`, {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({elapsed_seconds: elapsed})
-  });
-}
-async function completeTaskIfReady(task) {
-  if (!task || task.completed) return;
+async function loadTaskProgress(task, counter) {
   try {
     const response = await fetch(`/api/study-task/${task.id}/progress`);
     const data = await response.json();
     if (!response.ok || !data.progress) return;
-    const elapsed = Number(data.progress.elapsed_seconds || 0);
     const answered = Number(data.progress.answered_count || 0);
-    const timeReady = elapsed >= Number(task.duration_minutes || 0) * 60;
-    const questionsReady = Number(task.target_questions || 0) === 0 ||
-      answered >= Number(task.target_questions);
-    if (timeReady && questionsReady) {
+    counter.textContent = task.target_questions
+      ? `回答数：${answered} / ${task.target_questions}問`
+      : `回答数：${answered}問`;
+    if (!task.completed && task.target_questions > 0 && answered >= task.target_questions) {
       await updateTaskCompletion(task.id, true);
     }
   } catch (error) {
-    console.warn("タスク完了判定に失敗しました", error);
+    console.warn("問題数の読み込みに失敗しました", error);
   }
 }
-function loadTaskProgress(task, timer, counter) {
-  fetch(`/api/study-task/${task.id}/progress`)
-    .then(r => r.json()).then(data => {
-      if (!data.progress) return;
-      const elapsed = Number(data.progress.elapsed_seconds || 0);
-      taskTimers.set(task.id, {elapsed, interval: null, lastSaved: elapsed});
-      timer.textContent = "学習時間 " + formatClock(elapsed);
-      counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
-      completeTaskIfReady(task);
-    }).catch(() => {});
-}
-function toggleTaskTimer(task, timer, button) {
-  let state = taskTimers.get(task.id);
-  if (state && state.interval) {
-    clearInterval(state.interval);
-    state.interval = null;
-    button.textContent = "タイマー再開";
-    saveTaskProgress(task.id, state.elapsed);
-    return;
+
+async function completeTaskIfQuestionGoalReached(task, progress) {
+  if (!task || task.completed || !task.target_questions) return;
+  const answered = Number(progress?.answered_count || 0);
+  if (answered >= Number(task.target_questions)) {
+    await updateTaskCompletion(task.id, true);
   }
-  if (!state) state = {elapsed: 0, interval: null, lastSaved: 0};
-  state.interval = setInterval(() => {
-    state.elapsed += 1;
-    timer.textContent = "学習時間 " + formatClock(state.elapsed);
-    if (state.elapsed - state.lastSaved >= 10) {
-      state.lastSaved = state.elapsed;
-      saveTaskProgress(task.id, state.elapsed);
-    }
-    if (state.elapsed >= Number(task.duration_minutes || 0) * 60) {
-      clearInterval(state.interval);
-      state.interval = null;
-      button.textContent = "時間達成";
-      saveTaskProgress(task.id, state.elapsed).then(() => completeTaskIfReady(task));
-    }
-  }, 1000);
-  taskTimers.set(task.id, state);
-  button.textContent = "一時停止";
 }
 
 function renderTaskMaterial(task, area, material, notice = "", counter = null) {
@@ -793,7 +736,7 @@ function renderTaskMaterial(task, area, material, notice = "", counter = null) {
         const current = Number(data.progress?.answered_count || 0);
         counter.textContent = `回答数：${current} / ${task.target_questions || "—"}問`;
       }
-      completeTaskIfReady(task);
+      await completeTaskIfQuestionGoalReached(task, data.progress);
       loadLearningStats();
       loadSuggestions();
     } catch (error) {
@@ -852,7 +795,7 @@ async function generateTodayPlan() {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        available_minutes: Number(document.getElementById("availableMinutes").value),
+        available_minutes: 30,
         daily_goal: document.getElementById("dailyGoalInput").value.trim()
       })
     });
@@ -895,7 +838,7 @@ document.getElementById("saveStudyLog").addEventListener("click", async () => {
     const res = await fetch("/api/study-plan/log", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        minutes: Number(document.getElementById("studyLogMinutes").value),
+        minutes: 0,
         feeling: document.getElementById("studyLogFeeling").value,
         note: document.getElementById("studyLogNote").value.trim()
       })
@@ -941,7 +884,7 @@ function renderRevision(revision) {
   const list = document.createElement("ul");
   (revision.tasks || []).forEach(task => {
     const item = document.createElement("li");
-    item.textContent = `${task.title}（${task.duration_minutes}分）${task.description ? "：" + task.description : ""}`;
+    item.textContent = `${task.title}${task.target_questions ? "（" + task.target_questions + "問）" : ""}${task.description ? "：" + task.description : ""}`;
     list.appendChild(item);
   });
   const actions = document.createElement("div");
