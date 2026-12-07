@@ -655,10 +655,11 @@ async function saveTaskProgress(taskId, elapsed) {
   });
 }
 function loadTaskProgress(task, timer, counter) {
-  fetch(`/api/study-task/${task.id}/start`, {method: "POST"})
+  fetch(`/api/study-task/${task.id}/progress`)
     .then(r => r.json()).then(data => {
       if (!data.progress) return;
       const elapsed = Number(data.progress.elapsed_seconds || 0);
+      taskTimers.set(task.id, {elapsed, interval: null, lastSaved: elapsed});
       timer.textContent = "学習時間 " + formatClock(elapsed);
       counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
     }).catch(() => {});
@@ -685,7 +686,7 @@ function toggleTaskTimer(task, timer, button) {
   button.textContent = "一時停止";
 }
 
-function renderTaskMaterial(task, area, material, notice = "") {
+function renderTaskMaterial(task, area, material, notice = "", counter = null) {
   area.replaceChildren();
   area.hidden = false;
 
@@ -695,6 +696,12 @@ function renderTaskMaterial(task, area, material, notice = "") {
   const explanation = document.createElement("p");
   explanation.className = "task-material-explanation";
   explanation.textContent = material.explanation || "";
+  if (material.review_material) {
+    const reviewBox = document.createElement("div");
+    reviewBox.className = "task-review-material";
+    reviewBox.textContent = "AIの復習教材\n" + material.review_material;
+    area.appendChild(reviewBox);
+  }
 
   const points = document.createElement("ul");
   (material.key_points || []).forEach(point => {
@@ -756,7 +763,7 @@ function renderTaskMaterial(task, area, material, notice = "") {
         (data.reason || "") + "\\n理解度: " + data.mastery_level + "/5";
 
       const review = data.review_material ? "\n\n【AIが追加した復習教材】\n" + data.review_material : "";
-      renderTaskMaterial(task, area, data.material, feedbackText + review);
+      renderTaskMaterial(task, area, data.material, feedbackText + review, counter);
       if (counter) {
         const current = Number(data.progress?.answered_count || 0);
         counter.textContent = `回答数：${current} / ${task.target_questions || "—"}問`;
@@ -786,7 +793,7 @@ async function startTaskLearning(task, area, button, counter) {
     if (!response.ok) throw new Error(data.error || "教材の取得に失敗しました");
     button.textContent = "学習を続ける";
     if (counter && data.progress) counter.textContent = `回答数：${data.progress.answered_count || 0} / ${task.target_questions || "—"}問`;
-    renderTaskMaterial(task, area, data.material);
+    renderTaskMaterial(task, area, data.material, data.material.review_material || "", counter);
   } catch (error) {
     area.textContent = "エラー：" + error.message;
     button.textContent = "もう一度試す";
