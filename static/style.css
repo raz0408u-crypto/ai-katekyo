@@ -413,3 +413,102 @@ button:hover { background: var(--primary-hover); filter: none; }
   html { scroll-behavior: auto; }
   body { transition: none; }
 }
+
+
+/* Dark mode overrides: ensure legacy fixed colors do not override theme tokens */
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .app { background: var(--page) !important; color: var(--text) !important; }
+:root[data-theme="dark"] .profile,
+:root[data-theme="dark"] .daily-plan,
+:root[data-theme="dark"] .suggestions,
+:root[data-theme="dark"] .learning-stats,
+:root[data-theme="dark"] .chat-panel,
+:root[data-theme="dark"] .problem-box,
+:root[data-theme="dark"] .plan-log,
+:root[data-theme="dark"] .plan-revision {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] h4,
+:root[data-theme="dark"] p,
+:root[data-theme="dark"] label,
+:root[data-theme="dark"] b,
+:root[data-theme="dark"] .plan-task,
+:root[data-theme="dark"] .plan-summary,
+:root[data-theme="dark"] .plan-flow-node,
+:root[data-theme="dark"] .stats-label,
+:root[data-theme="dark"] .task-learning,
+:root[data-theme="dark"] .task-learning h3,
+:root[data-theme="dark"] .task-learning h4,
+:root[data-theme="dark"] .task-learning details,
+:root[data-theme="dark"] .task-learning summary {
+  color: var(--text) !important;
+}
+:root[data-theme="dark"] #goal,
+:root[data-theme="dark"] #status,
+:root[data-theme="dark"] .plan-description,
+:root[data-theme="dark"] .section-heading p,
+:root[data-theme="dark"] .hint,
+:root[data-theme="dark"] .daily-plan-heading #planDate {
+  color: var(--muted) !important;
+}
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .input-area {
+  background-color: var(--surface-subtle) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder { color: #b7c1cc !important; opacity: 1; }
+:root[data-theme="dark"] .chat {
+  background-color: var(--surface-subtle) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] .message.user {
+  background-color: var(--user-bubble) !important;
+  color: var(--user-text) !important;
+  border-color: #527da8 !important;
+}
+:root[data-theme="dark"] .message.assistant {
+  background-color: var(--assistant) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] .suggestion-card,
+:root[data-theme="dark"] .stats-summary p,
+:root[data-theme="dark"] .plan-summary,
+:root[data-theme="dark"] .plan-task,
+:root[data-theme="dark"] .task-learning,
+:root[data-theme="dark"] .task-review-material,
+:root[data-theme="dark"] .task-answer-result,
+:root[data-theme="dark"] #result,
+:root[data-theme="dark"] #revisionProposal {
+  background-color: var(--surface-subtle) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] .suggestion-card p,
+:root[data-theme="dark"] .stats-summary p { color: var(--text) !important; }
+:root[data-theme="dark"] .stats-track { background-color: #344253 !important; border-color: var(--border) !important; }
+:root[data-theme="dark"] .stats-bar { background-color: var(--primary) !important; }
+:root[data-theme="dark"] .plan-flow-number { background-color: var(--primary) !important; color: #14202c !important; }
+:root[data-theme="dark"] .plan-log,
+:root[data-theme="dark"] .plan-revision { border-color: var(--border) !important; }
+:root[data-theme="dark"] .secondary-button {
+  background-color: var(--surface-subtle) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme="dark"] .quick-nav a { color: var(--primary) !important; }
+:root[data-theme="dark"] .theme-toggle {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
