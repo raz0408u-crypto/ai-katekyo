@@ -292,3 +292,124 @@ button:focus-visible,a:focus-visible{outline:2px solid #1b1b1b;outline-offset:2p
 @media(max-width:560px){.app{padding:14px 12px 32px;gap:14px}.profile,.daily-plan,.suggestions,.learning-stats,.problem-box,.chat-panel{padding:17px!important}h2{font-size:20px}.daily-plan-heading{flex-direction:column;gap:4px}.stats-summary{grid-template-columns:1fr}.chat{height:340px;padding:12px}.message{max-width:94%;padding:10px 12px}.input-area{grid-template-columns:1fr}.input-area button{width:100%}.problem-box .controls{grid-template-columns:1fr}.plan-flow-node{padding:13px;gap:11px}.plan-flow-number{flex-basis:32px;width:32px;height:32px}.revision-actions{flex-direction:column}.revision-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 @media(forced-colors:active){button,input,textarea,select,.plan-flow-node,.suggestion-card{border:1px solid ButtonText!important}}
+
+
+/* DADS-inspired accessible learning dashboard */
+:root {
+  color-scheme: light;
+  --page: #f3f5f8;
+  --surface: #ffffff;
+  --surface-subtle: #f7f8fa;
+  --text: #1a1a1c;
+  --muted: #545b63;
+  --border: #c5cbd3;
+  --primary: #0756a6;
+  --primary-hover: #064785;
+  --primary-soft: #e8f1fb;
+  --assistant: #f0f3f6;
+  --user-bubble: #0756a6;
+  --user-text: #ffffff;
+  --focus-yellow: #ffdf00;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #151a22;
+  --surface: #202833;
+  --surface-subtle: #18212c;
+  --text: #f3f5f7;
+  --muted: #c2cbd5;
+  --border: #647181;
+  --primary: #82b7ff;
+  --primary-hover: #a7ccff;
+  --primary-soft: #263d56;
+  --assistant: #303b49;
+  --user-bubble: #245b91;
+  --user-text: #ffffff;
+}
+html { scroll-behavior: smooth; }
+body {
+  background: var(--page);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  transition: background-color .18s ease, color .18s ease;
+}
+.app { max-width: 1120px; padding: 32px 28px 64px; }
+header { align-items: flex-start; margin-bottom: 24px; }
+header h1 { font-size: clamp(28px, 3vw, 36px); letter-spacing: .01em; }
+#status { color: var(--muted); }
+.header-tools { display: grid; justify-items: end; gap: 12px; }
+.header-actions { display: flex; align-items: center; gap: 12px; }
+.quick-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: flex-end; }
+.quick-nav a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.model { border: 1px solid var(--border); color: var(--muted); padding: 5px 12px; font-size: 13px; letter-spacing: .08em; }
+.theme-toggle {
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); color: var(--text); font-weight: 600;
+}
+.profile, .daily-plan, .suggestions, .learning-stats, .chat-panel, .problem-box {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 12px; padding: 24px; margin-top: 20px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+.profile { border-left: 5px solid var(--primary); }
+#goal, .plan-description, .daily-plan-heading #planDate, .plan-task p,
+.plan-summary p, .hint { color: var(--muted); }
+h2 { font-size: 23px; line-height: 1.4; margin-bottom: 14px; }
+h3 { font-size: 19px; line-height: 1.5; }
+.daily-plan-heading { align-items: center; }
+.daily-plan-heading #planDate { font-size: 14px; }
+.plan-create-controls { grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.5fr); }
+.plan-create-controls label, .plan-log-controls label { color: var(--text); font-size: 15px; }
+input, textarea, select {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; min-height: 44px; padding: 10px 12px; font-size: 16px;
+}
+textarea { line-height: 1.6; }
+button {
+  min-height: 44px; border-radius: 8px; padding: 10px 18px;
+  background: var(--primary); color: #fff; font-size: 16px;
+}
+button:hover { background: var(--primary-hover); filter: none; }
+.secondary-button { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border); }
+.plan-status { color: var(--primary); font-size: 15px; }
+.plan-summary, .plan-task, .suggestion-card, .task-learning, #revisionProposal,
+.task-answer-result, #result {
+  background: var(--surface-subtle); color: var(--text); border: 1px solid var(--border);
+}
+.plan-flow-node { background: var(--surface-subtle); border-color: var(--border); color: var(--text); }
+.plan-flow-number { background: var(--primary); color: white; }
+.plan-log, .plan-revision { border-color: var(--border); }
+.chat { height: min(56vh, 560px); min-height: 320px; background: var(--surface-subtle); border-color: var(--border); }
+.message.user { background: var(--user-bubble); color: var(--user-text); }
+.message.assistant { background: var(--assistant); color: var(--text); border: 1px solid var(--border); }
+.input-area textarea { min-height: 56px; }
+.stats-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stats-summary p { margin: 0; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+.stats-label, .stats-row { color: var(--text); }
+.stats-track { background: var(--surface-subtle); border: 1px solid var(--border); }
+.stats-bar { background: var(--primary); }
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid #000;
+  box-shadow: 0 0 0 6px var(--focus-yellow);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] :where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline-color: #fff;
+}
+@media (max-width: 760px) {
+  .app { padding: 20px 14px 40px; }
+  header { flex-direction: column; align-items: stretch; }
+  .header-tools { justify-items: stretch; }
+  .quick-nav { justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding: 4px 0 8px; }
+  .quick-nav a { white-space: nowrap; }
+  .header-actions { justify-content: space-between; }
+  .profile, .daily-plan, .suggestions, .learning-stats, .chat-panel, .problem-box { padding: 18px; }
+  .plan-create-controls { grid-template-columns: 1fr; }
+  .input-area { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  body { transition: none; }
+}
