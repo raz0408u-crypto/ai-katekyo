@@ -1178,7 +1178,16 @@ def study_task_start(task_id):
             finally:
                 conn.close()
 
-        return jsonify({"task": task, "material": public_task_material(material)})
+        progress_conn = get_db()
+        try:
+            progress_row = progress_conn.execute(
+                "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+                (task_id, get_student_id())
+            ).fetchone()
+            progress = dict(progress_row) if progress_row else {"elapsed_seconds": 0, "answered_count": 0}
+        finally:
+            progress_conn.close()
+        return jsonify({"task": task, "material": public_task_material(material), "progress": progress})
     except Exception as e:
         app.logger.exception("study task start error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
@@ -1214,6 +1223,7 @@ def study_task_answer(task_id):
 
         result = evaluate_task_answer_and_create_next(task, material, user_answer)
         next_material = result["next_material"]
+        next_material["review_material"] = result["review_material"]
         feedback = result["feedback"]
         reason = result["reason"]
         level = result["mastery_level"]
@@ -1280,6 +1290,26 @@ def study_task_answer(task_id):
         app.logger.exception("study task answer error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
 
+
+
+@app.get("/api/study-task/<int:task_id>/progress")
+def study_task_progress_get(task_id):
+    conn = get_db()
+    try:
+        task = conn.execute(
+            "SELECT id FROM study_tasks WHERE id=? AND student_id=?",
+            (task_id, get_student_id())
+        ).fetchone()
+        if not task:
+            return jsonify({"error": "学習タスクが見つかりません。"}), 404
+        row = conn.execute(
+            "SELECT elapsed_seconds, answered_count FROM study_task_progress WHERE task_id=? AND student_id=?",
+            (task_id, get_student_id())
+        ).fetchone()
+        progress = dict(row) if row else {"elapsed_seconds": 0, "answered_count": 0}
+        return jsonify({"progress": progress})
+    finally:
+        conn.close()
 
 
 @app.post("/api/study-task/<int:task_id>/progress")
