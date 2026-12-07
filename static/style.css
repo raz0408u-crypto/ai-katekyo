@@ -188,3 +188,24 @@ button:disabled { opacity: .55; cursor: wait; }
   .daily-plan-heading { flex-direction: column; }
   .revision-actions { flex-direction: column; }
 }
+
+
+/* タスクに連動する個別学習サポート */
+.task-start-button { margin-top: 12px; }
+.task-learning {
+  margin-top: 14px;
+  padding: 16px;
+  background: #172033;
+  border: 1px solid #475569;
+  border-radius: 12px;
+  line-height: 1.7;
+}
+.task-learning[hidden] { display: none; }
+.task-learning h3, .task-learning h4 { margin: 0 0 10px; }
+.task-material-explanation, .task-material-question { white-space: pre-wrap; }
+.task-learning li { margin: 6px 0; }
+.task-learning details { margin: 12px 0; color: #cbd5e1; }
+.task-learning summary { cursor: pointer; }
+.task-answer-label { display: grid; gap: 8px; margin: 12px 0; }
+.task-answer-result { margin-top: 12px; padding: 12px; background: #0f172a; border-radius: 9px; white-space: pre-wrap; }
+.task-learning button:disabled { opacity: .6; }
