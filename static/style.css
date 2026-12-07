@@ -223,3 +223,72 @@ button:disabled { opacity: .55; cursor: wait; }
 .plan-flow-connector { text-align: center; color: #60a5fa; font-size: 24px; line-height: 1.5; }
 .task-question-progress { margin: 0 !important; }
 @media (max-width: 600px) { .plan-flow-node { padding: 11px; } }
+
+
+/* DADS-inspired local design tokens and accessible study dashboard */
+:root {
+  color-scheme: light;
+  --page-bg:#f5f7fa; --surface:#fff; --surface-soft:#f7f9fc;
+  --ink:#1b1b1b; --muted:#4b5563; --line:#c7cdd5;
+  --primary:#0057b8; --primary-hover:#00458f;
+  --primary-soft:#eaf2fb; --success:#146c43;
+}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--page-bg)!important;color:var(--ink)!important;font-family:"Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;font-size:16px;line-height:1.7}
+.app{display:flex;flex-direction:column;gap:24px;width:min(1120px,100%);max-width:1120px;margin:0 auto;padding:28px 28px 56px}
+.app>header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:0 2px 4px}
+header h1{margin:0;color:var(--ink);font-size:clamp(25px,3vw,32px);line-height:1.4;font-weight:700}
+#status{margin:4px 0 0;color:var(--muted)!important;font-size:14px}
+.header-tools{display:flex;align-items:center;justify-content:flex-end;gap:14px;min-width:0}
+.quick-nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.quick-nav a{display:inline-flex;align-items:center;min-height:40px;padding:7px 10px;border-radius:4px;color:#004b9b;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.quick-nav a:hover{background:#e7eef7;color:#003b7a}
+.model{flex:0 0 auto;padding:6px 10px;border:1px solid #9bb8d8;border-radius:4px;background:#fff;color:#174a7e!important;font-size:11px;font-weight:700;letter-spacing:.06em}
+.profile,.daily-plan,.suggestions,.learning-stats,.problem-box,.chat-panel{margin:0!important;padding:24px!important;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:8px!important;box-shadow:0 2px 8px rgba(20,35,55,.06)}
+.profile{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;padding:16px 20px!important;background:#edf3f9!important;border-color:#b7c8d9!important}
+#grade{color:#193d5c;font-size:16px}#goal{margin:0;color:#37485a!important;font-size:14px}
+h2{margin:0 0 16px;color:var(--ink);font-size:22px;line-height:1.45;font-weight:700}h3{color:var(--ink);line-height:1.5}p{line-height:1.7}
+.daily-plan-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.daily-plan-heading h2{margin-bottom:4px}.daily-plan-heading #planDate{color:var(--muted)!important;font-size:14px}.plan-description{color:var(--muted)!important;font-size:14px}
+.plan-create-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:16px;margin:20px 0;padding:16px;background:var(--surface-soft);border:1px solid #d5dbe3;border-radius:6px}
+.plan-create-controls label,.plan-log-controls label{display:grid;gap:8px;color:#303b49!important;font-size:15px;font-weight:700}
+input,textarea,select{width:100%;min-height:44px;padding:10px 12px;background:#fff!important;color:var(--ink)!important;border:1px solid #737d89!important;border-radius:4px!important;font:inherit;font-size:16px}
+textarea{line-height:1.6}input::placeholder,textarea::placeholder{color:#606b78;opacity:1}
+input:focus,textarea:focus,select:focus{outline:2px solid #1b1b1b;outline-offset:2px;box-shadow:0 0 0 5px #ffeb3b;border-color:#1b1b1b!important}
+button{min-height:44px;padding:10px 18px;border:2px solid var(--primary);border-radius:4px;background:var(--primary);color:#fff;font-family:inherit;font-size:16px;font-weight:700;line-height:1.35;cursor:pointer;box-shadow:none;transition:background-color .15s,border-color .15s}
+button:hover{background:var(--primary-hover);border-color:var(--primary-hover);filter:none}button:active{background:#00366f;border-color:#00366f}button:disabled{opacity:.6;cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:2px solid #1b1b1b;outline-offset:2px;box-shadow:0 0 0 5px #ffeb3b}
+.plan-status{margin:14px 0;padding:10px 12px;background:#eef4fa;border-left:4px solid #28669d;color:#263f58!important;font-size:14px}
+.plan-summary{margin:16px 0;padding:16px;background:#edf3f9!important;border:1px solid #b8cadc!important;border-radius:6px}.plan-summary h3{margin:0;color:#193d5c;font-size:18px}
+.plan-flow{display:grid;gap:0;width:min(820px,100%);margin:20px auto 16px}
+.plan-flow-node{display:flex;align-items:flex-start;gap:16px;padding:18px;background:#fff!important;border:1px solid #aeb8c4!important;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.plan-flow-node.is-completed{background:#eaf5ee!important;border:2px solid #37835b!important;opacity:1}
+.plan-flow-number{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;background:var(--primary)!important;color:#fff;border-radius:50%;font-weight:700}
+.plan-flow-node.is-completed .plan-flow-number{background:var(--success)!important}
+.plan-flow-content{min-width:0;flex:1}.plan-flow-content h3{margin:2px 0 6px;font-size:17px}.plan-flow-content p{margin:5px 0;color:#46515e!important;font-size:15px}.plan-flow-connector{text-align:center;color:#465f79!important;font-size:22px;line-height:1.6}
+.task-progress-controls{display:inline-flex;margin-top:8px;padding:6px 10px;background:#f0f3f6;border:1px solid #cbd2da;border-radius:4px}
+.task-question-progress{margin:0!important;color:#364454!important;font-size:14px!important}.task-start-button{margin-top:10px}
+.plan-task-check{display:flex;align-items:center;gap:10px;margin-top:12px;color:#303b49;font-size:15px}.plan-task-check input{width:20px;min-height:20px;accent-color:var(--success)}
+.plan-progress{margin:14px 0 0;padding:12px 14px;background:#edf3f9;border-left:4px solid #28669d;color:#263f58!important;font-size:15px;font-weight:700}
+.task-learning{margin-top:16px;padding:18px;background:#f7f9fc!important;border:1px solid #c7d0dc!important;border-radius:6px;color:var(--ink);line-height:1.7}
+.task-learning h3,.task-learning h4{color:var(--ink)}.task-learning details{margin:14px 0;color:#303b49!important}.task-learning summary{min-height:40px;cursor:pointer;font-weight:700}
+.task-review-material{margin:12px 0;padding:14px;background:#fff7e6;border:1px solid #b58a32;border-radius:6px;white-space:pre-wrap}
+.task-answer-result,#result,#revisionProposal{margin-top:12px;padding:14px;background:#f3f6f9!important;color:#26313d!important;border:1px solid #c7d0dc;border-radius:6px;line-height:1.7;white-space:pre-wrap}
+.plan-log,.plan-revision{margin-top:24px;padding-top:20px;border-top:1px solid #c7cdd5!important}.plan-log h3{font-size:18px}.plan-log textarea{margin:10px 0}
+.revision-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.secondary-button{background:#fff!important;color:#004b9b!important;border:2px solid #0057b8!important;box-shadow:none}.secondary-button:hover{background:#edf3f9!important;color:#003b7a!important}
+.suggestions h2,.learning-stats h2,.problem-box h2{margin-bottom:16px}.suggestion-card{margin:10px 0;padding:15px 16px;background:#f7f9fc!important;border:1px solid #c7d0dc!important;border-radius:6px}
+.suggestion-card h3{margin:0 0 6px;font-size:16px}.suggestion-card p{margin:5px 0;color:#3f4b59;font-size:15px}
+.learning-stats h2,.learning-stats h3{color:var(--ink)!important}.learning-stats h3{margin:24px 0 12px;font-size:18px}
+.stats-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 20px}
+.stats-summary p{margin:0;padding:16px;background:#edf3f9!important;border:1px solid #bdcbd9!important;border-radius:6px;color:#243d55!important;font-size:15px;font-weight:700;line-height:1.6}
+.stats-chart{display:grid;gap:16px;margin:14px 0 24px}.stats-label{margin-bottom:7px;color:#303b49!important;font-size:15px}.stats-track{height:12px;background:#e1e5ea!important;border-radius:2px}.stats-bar{background:#0057b8!important;border-radius:2px}
+.chat-panel{display:flex;flex-direction:column;gap:0;padding:24px!important}.section-heading h2{margin:0 0 4px}.section-heading p{margin:0 0 16px;color:var(--muted);font-size:15px}
+.chat{height:390px;min-height:250px;overflow-y:auto;margin:0!important;padding:18px;background:#fff!important;border:1px solid #aeb8c4!important;border-radius:6px 6px 0 0!important;box-shadow:none}
+.message{max-width:min(80%,720px);padding:12px 15px;margin:10px 0;border-radius:6px;white-space:pre-wrap;line-height:1.7;font-size:16px}
+.message.user{margin-left:auto;background:#eaf2fb!important;color:#153e63!important;border:1px solid #b7cce1}.message.assistant{margin-right:auto;background:#f2f4f6!important;color:#202a35!important;border:1px solid #d3d9df}
+.input-area{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin:0!important;padding:14px;background:#f7f9fc;border:1px solid #aeb8c4;border-top:0;border-radius:0 0 6px 6px;box-shadow:none}
+.input-area textarea{min-height:52px;max-height:180px;resize:vertical}.problem-box .controls{display:grid;grid-template-columns:1fr 1.5fr 1fr auto;gap:10px}
+.problem{margin-top:16px;line-height:1.7}.problem h3{white-space:pre-wrap;font-size:18px}.hint{color:#46515e!important}#result{margin-top:14px}
+@media(max-width:800px){.app{padding:20px 16px 40px;gap:18px}.app>header{align-items:flex-start;flex-direction:column}.header-tools{width:100%;justify-content:space-between;flex-wrap:wrap}.quick-nav{width:100%;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 5px}.quick-nav a{flex:0 0 auto}.plan-create-controls{grid-template-columns:1fr}.problem-box .controls{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.app{padding:14px 12px 32px;gap:14px}.profile,.daily-plan,.suggestions,.learning-stats,.problem-box,.chat-panel{padding:17px!important}h2{font-size:20px}.daily-plan-heading{flex-direction:column;gap:4px}.stats-summary{grid-template-columns:1fr}.chat{height:340px;padding:12px}.message{max-width:94%;padding:10px 12px}.input-area{grid-template-columns:1fr}.input-area button{width:100%}.problem-box .controls{grid-template-columns:1fr}.plan-flow-node{padding:13px;gap:11px}.plan-flow-number{flex-basis:32px;width:32px;height:32px}.revision-actions{flex-direction:column}.revision-actions button{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media(forced-colors:active){button,input,textarea,select,.plan-flow-node,.suggestion-card{border:1px solid ButtonText!important}}
