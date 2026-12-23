@@ -717,6 +717,20 @@ def answer():
         finally:
             conn.close()
 
+        log_conn = get_db()
+        try:
+            log_conn.execute(
+                """
+                INSERT INTO study_logs
+                (student_id, plan_id, task_id, log_date, minutes, feeling, note, created_at)
+                VALUES (?, NULL, NULL, ?, 0, '', ?, ?)
+                """,
+                (get_student_id(), japan_today(), f"{subject}・{topic}の練習問題に回答（{'正解' if correct else '不正解'}）", utc_now())
+            )
+            log_conn.commit()
+        finally:
+            log_conn.close()
+
         return jsonify({
             "correct": correct,
             "feedback": feedback,
@@ -1403,6 +1417,18 @@ def study_task_answer(task_id):
                 """,
                 (task_id, get_student_id(), utc_now())
             )
+            conn.execute(
+                """
+                INSERT INTO study_logs
+                (student_id, plan_id, task_id, log_date, minutes, feeling, note, created_at)
+                VALUES (?, ?, ?, ?, 0, '', ?, ?)
+                """,
+                (
+                    get_student_id(), task.get("plan_id"), task_id, japan_today(),
+                    f"{task['subject']}・{task['topic']}の学習問題に回答（{'正解' if correct else '不正解'}）",
+                    utc_now()
+                )
+            )
             conn.commit()
         finally:
             conn.close()
@@ -1462,10 +1488,31 @@ def study_plan_task_complete():
     completed = bool(data.get("completed", True))
     conn = get_db()
     try:
+        task_row = conn.execute(
+            "SELECT * FROM study_tasks WHERE id=? AND student_id=?",
+            (task_id, get_student_id())
+        ).fetchone()
+        if not task_row:
+            return jsonify({"error": "タスクが見つかりません。"}), 404
+        task = dict(task_row)
+        was_completed = bool(task["completed"])
         cur = conn.execute(
             "UPDATE study_tasks SET completed=?, completed_at=? WHERE id=? AND student_id=?",
             (1 if completed else 0, utc_now() if completed else None, task_id, get_student_id())
         )
+        if completed and not was_completed:
+            conn.execute(
+                """
+                INSERT INTO study_logs
+                (student_id, plan_id, task_id, log_date, minutes, feeling, note, created_at)
+                VALUES (?, ?, ?, ?, 0, '', ?, ?)
+                """,
+                (
+                    get_student_id(), task.get("plan_id"), task_id, japan_today(),
+                    f"{task['subject']}・{task['topic']}の学習タスクを完了",
+                    utc_now()
+                )
+            )
         conn.commit()
         if cur.rowcount == 0:
             return jsonify({"error": "タスクが見つかりません。"}), 404
