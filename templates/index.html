@@ -14,7 +14,7 @@
         <h1>AI家庭教師</h1>
         <p id="status">接続確認中...</p>
       </div>
-      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
+      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a><a href="#learning-analysis-section">学習分析</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
     </header>
 
 <div class="overview-grid" aria-label="学習のおすすめと学習状況">
@@ -43,6 +43,18 @@
 </section>
 
 </div>
+
+<section class="learning-analysis" id="learning-analysis-section">
+  <div class="analysis-heading">
+    <div>
+      <h2>学習状況の分析</h2>
+      <p>最近の回答傾向や苦手分野をもとに、AIが次の学習を提案します。</p>
+    </div>
+    <button type="button" id="refreshAnalysis">分析を更新</button>
+  </div>
+  <div id="learningAnalysis" aria-live="polite">学習分析を読み込み中...</div>
+</section>
+
 
     <section class="profile">
       <div><b id="grade">高校1年生</b></div>
@@ -424,6 +436,69 @@ async function loadLearningStats() {
             "学習状況の取得に失敗しました：" + error.message;
     }
 }
+
+
+async function loadLearningAnalysis() {
+    const container = document.getElementById("learningAnalysis");
+    if (!container) return;
+    container.textContent = "学習データを分析中...";
+
+    try {
+        const response = await fetch("/api/learning-analysis");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "分析に失敗しました");
+
+        if (!data.has_data) {
+            container.textContent = data.message;
+            return;
+        }
+
+        const summary = document.createElement("div");
+        summary.className = "analysis-summary";
+        const recent = document.createElement("p");
+        recent.textContent = "直近7日間：" + data.recent.total + "問 / 正答率 " +
+            (data.recent.accuracy === null ? "データなし" : data.recent.accuracy + "%");
+        const trend = document.createElement("p");
+        trend.textContent = data.trend;
+        summary.append(recent, trend);
+
+        const weakHeading = document.createElement("h3");
+        weakHeading.textContent = "復習をおすすめする分野";
+        const weakList = document.createElement("ul");
+        if (!data.weak_topics.length && !data.mastery_weak.length) {
+            const item = document.createElement("li");
+            item.textContent = "今のところ、回答履歴から明確な苦手分野は見つかっていません。";
+            weakList.appendChild(item);
+        } else {
+            data.weak_topics.forEach(topic => {
+                const item = document.createElement("li");
+                item.textContent = topic.subject + "：" + topic.topic +
+                    "（" + topic.accuracy + "%・" + topic.total + "問）";
+                weakList.appendChild(item);
+            });
+            data.mastery_weak.forEach(topic => {
+                const item = document.createElement("li");
+                item.textContent = topic.subject + "：" + topic.topic +
+                    "（理解度 " + topic.level + "/5）";
+                weakList.appendChild(item);
+            });
+        }
+
+        const adviceHeading = document.createElement("h3");
+        adviceHeading.textContent = "AIからの学習アドバイス";
+        const advice = document.createElement("p");
+        advice.className = "analysis-advice";
+        advice.textContent = data.advice;
+
+        container.replaceChildren(summary, weakHeading, weakList, adviceHeading, advice);
+    } catch (error) {
+        container.textContent = "学習分析の取得に失敗しました：" + error.message;
+    }
+}
+
+const refreshAnalysis = document.getElementById("refreshAnalysis");
+if (refreshAnalysis) refreshAnalysis.addEventListener("click", loadLearningAnalysis);
+loadLearningAnalysis();
 
 // 更新ボタン
 const refreshStats = document.getElementById("refreshStats");
