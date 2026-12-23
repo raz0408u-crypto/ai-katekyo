@@ -82,19 +82,7 @@
 
   <div class="plan-log">
     <h3>今日の学習記録</h3>
-    <div class="plan-log-controls">
-      <label>今日の取り組みやすさ
-        <select id="studyLogFeeling">
-          <option value="">選択しない</option>
-          <option value="取り組みやすかった">取り組みやすかった</option>
-          <option value="普通">普通</option>
-          <option value="少し大変だった">少し大変だった</option>
-          <option value="かなり大変だった">かなり大変だった</option>
-        </select>
-      </label>
-    </div>
-    <textarea id="studyLogNote" rows="2" placeholder="気づいたこと・できたこと（任意）"></textarea>
-    <button type="button" id="saveStudyLog">学習記録を保存</button>
+    <p class="plan-description">学習タスクへの回答や完了などの操作は、自動で学習記録に保存されます。</p>
   </div>
 
   <div class="plan-revision">
@@ -813,30 +801,6 @@ async function updateTaskCompletion(taskId, completed) {
     loadTodayPlan();
   }
 }
-
-document.getElementById("saveStudyLog").addEventListener("click", async () => {
-  const status = document.getElementById("planStatus");
-  const button = document.getElementById("saveStudyLog");
-  button.disabled = true;
-  try {
-    const res = await fetch("/api/study-plan/log", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        minutes: 0,
-        feeling: document.getElementById("studyLogFeeling").value,
-        note: document.getElementById("studyLogNote").value.trim()
-      })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "保存に失敗しました");
-    status.textContent = "今日の学習記録を保存しました。";
-    document.getElementById("studyLogNote").value = "";
-  } catch (error) {
-    status.textContent = "エラー：" + error.message;
-  } finally {
-    button.disabled = false;
-  }
-});
 
 document.getElementById("requestPlanRevision").addEventListener("click", async () => {
   const status = document.getElementById("planStatus");
