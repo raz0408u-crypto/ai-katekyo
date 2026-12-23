@@ -797,6 +797,146 @@ def api_learning_stats():
     })
 
 
+@app.get("/api/learning-analysis")
+def api_learning_analysis():
+    """直近の学習傾向と苦手分野を集計し、AIの学習アドバイスを返す。"""
+    student_id = get_student_id()
+    conn = get_db()
+    try:
+        recent = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(correct), 0) AS correct_count
+            FROM attempts
+            WHERE student_id = ?
+              AND datetime(created_at) >= datetime('now', '-7 days')
+            """,
+            (student_id,)
+        ).fetchone()
+
+        previous = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(correct), 0) AS correct_count
+            FROM attempts
+            WHERE student_id = ?
+              AND datetime(created_at) >= datetime('now', '-14 days')
+              AND datetime(created_at) < datetime('now', '-7 days')
+            """,
+            (student_id,)
+        ).fetchone()
+
+        topic_rows = conn.execute(
+            """
+            SELECT subject, topic, COUNT(*) AS total,
+                   COALESCE(SUM(correct), 0) AS correct_count
+            FROM attempts
+            WHERE student_id = ?
+            GROUP BY subject, topic
+            ORDER BY total DESC
+            """,
+            (student_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+
+    recent_total = int(recent["total"] or 0)
+    recent_correct = int(recent["correct_count"] or 0)
+    previous_total = int(previous["total"] or 0)
+    previous_correct = int(previous["correct_count"] or 0)
+    recent_accuracy = round(recent_correct / recent_total * 100) if recent_total else None
+    previous_accuracy = round(previous_correct / previous_total * 100) if previous_total else None
+
+    topics = []
+    for row in topic_rows:
+        count = int(row["total"])
+        correct = int(row["correct_count"])
+        accuracy = round(correct / count * 100) if count else 0
+        topics.append({
+            "subject": row["subject"],
+            "topic": row["topic"],
+            "total": count,
+            "correct": correct,
+            "accuracy": accuracy
+        })
+
+    weak_topics = [
+        item for item in topics
+        if item["total"] >= 3 and item["accuracy"] < 60
+    ][:5]
+
+    mastery_weak = [
+        {
+            "subject": item["subject"],
+            "topic": item["topic"],
+            "level": item["level"]
+        }
+        for item in get_mastery()
+        if int(item.get("level", 0)) <= 2
+    ][:5]
+
+    if recent_total == 0 and previous_total == 0 and not topics and not mastery_weak:
+        return jsonify({
+            "has_data": False,
+            "message": "まだ分析できる学習データがありません。練習問題に回答すると、ここに学習傾向が表示されます。"
+        })
+
+    if recent_accuracy is None:
+        trend = "直近7日間の回答データはまだありません"
+    elif previous_accuracy is None:
+        trend = "比較できる前週のデータはまだありません"
+    elif recent_accuracy > previous_accuracy:
+        trend = f"前週より正答率が{recent_accuracy - previous_accuracy}ポイント上がっています"
+    elif recent_accuracy < previous_accuracy:
+        trend = f"前週より正答率が{previous_accuracy - recent_accuracy}ポイント下がっています"
+    else:
+        trend = "前週と同じ正答率です"
+
+    analysis_input = {
+        "直近7日間": {"回答数": recent_total, "正解数": recent_correct, "正答率": recent_accuracy},
+        "その前の7日間": {"回答数": previous_total, "正解数": previous_correct, "正答率": previous_accuracy},
+        "苦手傾向が見られる分野": weak_topics,
+        "理解度が低い分野": mastery_weak
+    }
+
+    prompt = f"""
+高校生の学習データを分析し、本人に向けた短いアドバイスを日本語で作成してください。
+決めつけず、データから分かることと、まだ判断できないことを区別してください。
+回答数が少ない場合はそのことを伝え、無理のない次の一歩を1つ提案してください。
+見出しや箇条書きを使って、全体で150〜220文字程度にしてください。
+
+学習データ:
+{json.dumps(analysis_input, ensure_ascii=False, indent=2)}
+"""
+    try:
+        _, advice = call_interaction(
+            prompt,
+            system_instruction="あなたは高校生を支援する学習分析AIです。責めたり、不安をあおったりせず、具体的で実行しやすい助言をしてください。"
+        )
+    except Exception:
+        advice = "記録が増えると、より正確に傾向を確認できます。まずは苦手傾向が見られる分野を1つ選び、基礎問題から復習してみましょう。"
+
+    return jsonify({
+        "has_data": True,
+        "recent": {
+            "total": recent_total,
+            "correct": recent_correct,
+            "accuracy": recent_accuracy
+        },
+        "previous": {
+            "total": previous_total,
+            "correct": previous_correct,
+            "accuracy": previous_accuracy
+        },
+        "trend": trend,
+        "weak_topics": weak_topics,
+        "mastery_weak": mastery_weak,
+        "advice": advice
+    })
+
+
 
 # ------------------------------
 # 個別学習計画（日ごと）
