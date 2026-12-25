@@ -1847,7 +1847,7 @@ JSONのみ:
 def study_plan_revise():
     try:
         plan = get_today_plan()
-        if not plan:
+        if not plan or not plan.get("id"):
             return jsonify({"error": "先に今日の学習計画を作成してください。"}), 400
         reason, tasks = create_revision_with_ai(plan)
         conn = get_db()
