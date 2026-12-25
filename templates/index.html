@@ -14,7 +14,7 @@
         <h1>AI家庭教師</h1>
         <p id="status">接続確認中...</p>
       </div>
-      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a><a href="#learning-analysis-section">学習分析</a><a href="#reviews-section">今日の復習</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
+      <div class="header-tools"><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
     </header>
 
     <nav class="main-tabs" aria-label="メインメニュー">
@@ -538,6 +538,8 @@ pageDefinitions.forEach(page => {
   panel.className = "page-panel";
   panel.id = "page-" + page.id;
   panel.dataset.page = page.id;
+  panel.setAttribute("role", "region");
+  panel.setAttribute("aria-label", page.title);
   panel.hidden = page.id !== "home";
   pagePanels[page.id] = panel;
   appMain.appendChild(panel);
@@ -563,6 +565,7 @@ function activatePage(pageId) {
     if (button) {
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-selected", String(active));
+      button.setAttribute("aria-controls", panel.id);
     }
   });
   window.scrollTo({ top: 0, behavior: "smooth" });
