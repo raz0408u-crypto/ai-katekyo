@@ -476,3 +476,24 @@ button:hover { background: var(--primary-hover); filter: none; }
   .reviews-heading { flex-direction:column; }
   .reviews-heading button, .review-generate-button { width:100%; }
 }
+
+
+/* 復習の効果分析 */
+.reviews-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.review-effectiveness { margin-top:22px; padding-top:20px; border-top:1px solid var(--border,#c5cbd3); }
+.review-effectiveness h3 { margin:18px 0 10px; font-size:18px; }
+.review-effect-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
+.review-effect-summary > div { display:grid; gap:5px; padding:13px; background:var(--surface-subtle,#f7f8fa); border:1px solid var(--border,#c5cbd3); border-radius:8px; }
+.review-effect-summary span { color:var(--muted,#545b63); font-size:13px; }
+.review-effect-summary strong { color:var(--text,#1a1a1c); font-size:20px; }
+.review-effect-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+.review-effect-card { padding:14px; background:var(--surface-subtle,#f7f8fa); border:1px solid var(--border,#c5cbd3); border-radius:8px; }
+.review-effect-card h4 { margin:0 0 6px; font-size:16px; }
+.review-effect-card p { margin:5px 0; color:var(--muted,#545b63); font-size:14px; }
+.review-effect-card .review-effect-status { color:var(--primary,#0756a6); font-weight:700; }
+.review-effect-note { margin:14px 0 0; color:var(--muted,#545b63); font-size:13px; }
+@media(max-width:600px) {
+  .reviews-actions { width:100%; flex-direction:column; }
+  .reviews-actions button { width:100%; }
+  .review-effect-list { grid-template-columns:1fr; }
+}
