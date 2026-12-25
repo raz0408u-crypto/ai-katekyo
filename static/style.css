@@ -497,3 +497,56 @@ button:hover { background: var(--primary-hover); filter: none; }
   .reviews-actions button { width:100%; }
   .review-effect-list { grid-template-columns:1fr; }
 }
+
+
+/* 3画面タブ構成 */
+.main-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  background: var(--surface-subtle, #f7f8fa);
+  border: 1px solid var(--border, #c5cbd3);
+  border-radius: 12px;
+}
+.main-tab {
+  min-height: 48px;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--text, #1a1a1c);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.main-tab:hover {
+  background: var(--primary-soft, #e8f1fb);
+  color: var(--primary, #0756a6);
+  border-color: var(--border, #c5cbd3);
+}
+.main-tab.is-active {
+  background: var(--primary, #0756a6);
+  color: #fff;
+  border-color: var(--primary, #0756a6);
+}
+.page-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.page-panel[hidden] { display: none !important; }
+.page-panel > .profile,
+.page-panel > .daily-plan,
+.page-panel > .suggestions,
+.page-panel > .learning-stats,
+.page-panel > .problem-box,
+.page-panel > .chat-panel,
+.page-panel > .learning-analysis,
+.page-panel > .reviews-section {
+  margin: 0 !important;
+}
+@media (max-width: 600px) {
+  .main-tabs { position: sticky; top: 0; z-index: 20; gap: 4px; }
+  .main-tab { min-height: 46px; padding: 8px 4px; font-size: 14px; }
+  .page-panel { gap: 14px; }
+}
