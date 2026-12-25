@@ -14,7 +14,7 @@
         <h1>AI家庭教師</h1>
         <p id="status">接続確認中...</p>
       </div>
-      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a><a href="#learning-analysis-section">学習分析</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
+      <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a><a href="#learning-analysis-section">学習分析</a><a href="#reviews-section">今日の復習</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
     </header>
 
 <div class="overview-grid" aria-label="学習のおすすめと学習状況">
@@ -53,6 +53,17 @@
     <button type="button" id="refreshAnalysis">分析を更新</button>
   </div>
   <div id="learningAnalysis" aria-live="polite">学習分析を読み込み中...</div>
+</section>
+
+<section class="reviews-section" id="reviews-section">
+  <div class="reviews-heading">
+    <div>
+      <h2>今日の復習</h2>
+      <p>これまでの回答や間違い方をもとに、AIが復習問題を用意します。</p>
+    </div>
+    <button type="button" id="refreshReviews">復習一覧を更新</button>
+  </div>
+  <div id="reviewsList" aria-live="polite">復習予定を読み込み中...</div>
 </section>
 
 
@@ -510,10 +521,133 @@ if (profileSection) appMain.appendChild(profileSection);
 if (overviewSection) appMain.appendChild(overviewSection);
 const analysisSection = document.getElementById("learning-analysis-section");
 if (analysisSection) appMain.appendChild(analysisSection);
+const reviewsSection = document.getElementById("reviews-section");
+if (reviewsSection) appMain.appendChild(reviewsSection);
 ["dailyPlanSection","chat-panel","problem-box"].forEach(id => {
   const element = document.getElementById(id);
   if (element) appMain.appendChild(element);
 });
+
+// 今日の復習一覧
+// ------------------------------
+function getJapanDateString() {
+  return new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Tokyo"});
+}
+
+function renderReviews(reviews) {
+  const container = document.getElementById("reviewsList");
+  container.replaceChildren();
+
+  if (!reviews || reviews.length === 0) {
+    const empty = document.createElement("p");
+    empty.textContent = "復習候補はまだありません。練習問題や学習計画の問題に回答すると、ここに追加されます。";
+    container.appendChild(empty);
+    return;
+  }
+
+  const today = getJapanDateString();
+  reviews.forEach(review => {
+    const card = document.createElement("article");
+    card.className = "review-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent = (review.subject || "教科未設定") + "：" + (review.topic || "単元未設定");
+
+    const due = document.createElement("p");
+    due.className = "review-due";
+    due.textContent = review.due_date <= today
+      ? "復習予定：今日（復習タイミングです）"
+      : "復習予定：" + review.due_date;
+
+    const stats = document.createElement("p");
+    stats.className = "review-meta";
+    stats.textContent = "回答 " + review.attempt_count + "回・正解 " +
+      review.correct_count + "回・連続正解 " + review.consecutive_correct + "回";
+
+    const content = document.createElement("div");
+    content.className = "review-question-area";
+
+    if (review.review_question) {
+      renderSavedReviewQuestion(content, review);
+    } else {
+      const note = document.createElement("p");
+      note.textContent = "この単元の復習問題はまだ作成されていません。";
+      content.appendChild(note);
+    }
+
+    const generate = document.createElement("button");
+    generate.type = "button";
+    generate.className = "review-generate-button";
+    generate.textContent = review.review_question ? "別の復習問題を作る" : "AIに復習問題を作ってもらう";
+    generate.addEventListener("click", async () => {
+      generate.disabled = true;
+      generate.textContent = "問題を作成中...";
+      try {
+        const response = await fetch("/api/reviews/" + review.id + "/generate", {method: "POST"});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "問題の生成に失敗しました");
+        await loadReviews();
+      } catch (error) {
+        const errorText = document.createElement("p");
+        errorText.className = "review-error";
+        errorText.textContent = "エラー：" + error.message;
+        content.appendChild(errorText);
+        generate.disabled = false;
+        generate.textContent = "もう一度試す";
+      }
+    });
+
+    card.append(heading, due, stats, content, generate);
+    container.appendChild(card);
+  });
+}
+
+function renderSavedReviewQuestion(container, review) {
+  container.replaceChildren();
+
+  const focus = document.createElement("p");
+  focus.className = "review-focus";
+  focus.textContent = "確認するポイント：" + (review.review_focus || "前回の学習内容");
+
+  const question = document.createElement("p");
+  question.className = "review-question";
+  question.textContent = review.review_question;
+
+  const hint = document.createElement("details");
+  const hintSummary = document.createElement("summary");
+  hintSummary.textContent = "ヒントを見る";
+  const hintText = document.createElement("p");
+  hintText.textContent = review.review_hint || "重要ポイントを思い出してみよう。";
+  hint.append(hintSummary, hintText);
+
+  const answer = document.createElement("details");
+  const answerSummary = document.createElement("summary");
+  answerSummary.textContent = "正解・解説を見る";
+  const answerText = document.createElement("p");
+  answerText.textContent = "正解：" + (review.review_answer || "未登録") +
+    "\\n\\n解説：" + (review.review_explanation || "解説はありません。");
+  answer.append(answerSummary, answerText);
+
+  container.append(focus, question, hint, answer);
+}
+
+async function loadReviews() {
+  const container = document.getElementById("reviewsList");
+  if (!container) return;
+  container.textContent = "復習予定を読み込んでいます...";
+  try {
+    const response = await fetch("/api/reviews");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "復習一覧の取得に失敗しました");
+    renderReviews(data.reviews || []);
+  } catch (error) {
+    container.textContent = "復習一覧の取得に失敗しました：" + error.message;
+  }
+}
+
+const refreshReviewsButton = document.getElementById("refreshReviews");
+if (refreshReviewsButton) refreshReviewsButton.addEventListener("click", loadReviews);
+loadReviews();
 
 // 今日の個別学習計画
 // ------------------------------
