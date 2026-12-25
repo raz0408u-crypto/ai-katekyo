@@ -550,3 +550,52 @@ button:hover { background: var(--primary-hover); filter: none; }
   .main-tab { min-height: 46px; padding: 8px 4px; font-size: 14px; }
   .page-panel { gap: 14px; }
 }
+
+
+/* AI学習探偵 */
+.detective-panel {
+  margin-top: 20px;
+  padding: 18px;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 14px;
+}
+.detective-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.detective-heading h2 { margin: 0 0 6px; }
+.detective-heading p { margin: 0; color: #9ca3af; }
+.detective-note, .detective-meta {
+  color: #9ca3af;
+  font-size: 0.9rem;
+}
+.detective-report {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #374151;
+  border-radius: 12px;
+  background: #111827;
+}
+.detective-report h3 { margin-top: 0; }
+.detective-report h4 { margin: 18px 0 8px; }
+.detective-report li { margin: 6px 0; }
+.detective-causes { display: grid; gap: 10px; }
+.detective-cause {
+  padding: 12px;
+  border: 1px solid #374151;
+  border-radius: 10px;
+}
+.detective-cause p { margin-bottom: 0; }
+.detective-question {
+  margin-top: 16px;
+  padding: 12px;
+  border-left: 3px solid #60a5fa;
+  background: #1f2937;
+}
+@media (max-width: 600px) {
+  .detective-heading { align-items: stretch; flex-direction: column; }
+  .detective-heading button { width: 100%; }
+}
