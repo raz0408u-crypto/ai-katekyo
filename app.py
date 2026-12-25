@@ -1425,6 +1425,29 @@ def api_learning_analysis():
             """,
             (student_id,)
         ).fetchall()
+
+        activity_row = conn.execute(
+            """
+            SELECT COALESCE(SUM(minutes), 0) AS study_minutes,
+                   COUNT(CASE WHEN minutes > 0 THEN 1 END) AS logged_sessions
+            FROM study_logs
+            WHERE student_id = ?
+              AND datetime(created_at) >= datetime('now', '-7 days')
+            """,
+            (student_id,)
+        ).fetchone()
+
+        completed_row = conn.execute(
+            """
+            SELECT COUNT(*) AS completed_tasks
+            FROM study_tasks
+            WHERE student_id = ?
+              AND completed = 1
+              AND completed_at IS NOT NULL
+              AND datetime(completed_at) >= datetime('now', '-7 days')
+            """,
+            (student_id,)
+        ).fetchone()
     finally:
         conn.close()
 
@@ -1463,7 +1486,13 @@ def api_learning_analysis():
         if int(item.get("level", 0)) <= 2
     ][:5]
 
-    if recent_total == 0 and previous_total == 0 and not topics and not mastery_weak:
+    activity = {
+        "study_minutes": int(activity_row["study_minutes"] or 0),
+        "logged_sessions": int(activity_row["logged_sessions"] or 0),
+        "completed_tasks": int(completed_row["completed_tasks"] or 0)
+    }
+
+    if recent_total == 0 and previous_total == 0 and not topics and not mastery_weak and activity["study_minutes"] == 0 and activity["completed_tasks"] == 0:
         return jsonify({
             "has_data": False,
             "message": "まだ分析できる学習データがありません。練習問題に回答すると、ここに学習傾向が表示されます。"
@@ -1484,7 +1513,8 @@ def api_learning_analysis():
         "直近7日間": {"回答数": recent_total, "正解数": recent_correct, "正答率": recent_accuracy},
         "その前の7日間": {"回答数": previous_total, "正解数": previous_correct, "正答率": previous_accuracy},
         "苦手傾向が見られる分野": weak_topics,
-        "理解度が低い分野": mastery_weak
+        "理解度が低い分野": mastery_weak,
+        "直近7日間の学習活動": activity
     }
 
     prompt = f"""
@@ -1519,6 +1549,7 @@ def api_learning_analysis():
         "trend": trend,
         "weak_topics": weak_topics,
         "mastery_weak": mastery_weak,
+        "activity": activity,
         "advice": advice
     })
 
