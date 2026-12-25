@@ -3,7 +3,7 @@ import os
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, session
@@ -163,6 +163,27 @@ def init_db():
         note TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS review_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        first_question TEXT NOT NULL DEFAULT '',
+        last_answer TEXT NOT NULL DEFAULT '',
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        correct_count INTEGER NOT NULL DEFAULT 0,
+        last_correct INTEGER NOT NULL DEFAULT 0,
+        due_date TEXT NOT NULL,
+        last_reviewed_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(student_id, subject, topic)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_review_items_due
+    ON review_items(student_id, status, due_date);
 
     CREATE TABLE IF NOT EXISTS plan_revisions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -713,6 +734,7 @@ def answer():
                     utc_now(),
                 ),
             )
+            record_review_item(conn, subject, topic, question, user_answer, correct)
             conn.commit()
         finally:
             conn.close()
@@ -809,6 +831,27 @@ def api_learning_stats():
         "subject_stats": subject_stats,
         "mastery": mastery
     })
+
+
+@app.get("/api/reviews")
+def api_reviews():
+    """保存済みの復習候補を返す。"""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT subject, topic, first_question, last_answer,
+                   attempt_count, correct_count, last_correct,
+                   due_date, last_reviewed_at, status
+            FROM review_items
+            WHERE student_id = ? AND status = 'active'
+            ORDER BY due_date ASC, updated_at DESC
+            """,
+            (get_student_id(),)
+        ).fetchall()
+        return jsonify({"reviews": [dict(row) for row in rows]})
+    finally:
+        conn.close()
 
 
 @app.get("/api/learning-analysis")
@@ -962,6 +1005,36 @@ from zoneinfo import ZoneInfo
 
 def japan_today():
     return datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+
+
+def record_review_item(conn, subject, topic, question, answer, correct):
+    """回答された単元を復習候補として登録・更新する。"""
+    today = date.fromisoformat(japan_today())
+    initial_due_date = (today + timedelta(days=1)).isoformat()
+    now = utc_now()
+    conn.execute(
+        """
+        INSERT INTO review_items
+        (student_id, subject, topic, first_question, last_answer,
+         attempt_count, correct_count, last_correct, due_date,
+         last_reviewed_at, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'active', ?, ?)
+        ON CONFLICT(student_id, subject, topic)
+        DO UPDATE SET
+            last_answer=excluded.last_answer,
+            attempt_count=review_items.attempt_count + 1,
+            correct_count=review_items.correct_count + excluded.correct_count,
+            last_correct=excluded.last_correct,
+            last_reviewed_at=excluded.last_reviewed_at,
+            updated_at=excluded.updated_at,
+            status='active'
+        """,
+        (
+            get_student_id(), subject, topic, str(question)[:1000],
+            str(answer)[:1000], int(bool(correct)), int(bool(correct)),
+            initial_due_date, now, now, now
+        )
+    )
 
 
 def get_today_plan():
@@ -1398,6 +1471,10 @@ def study_task_answer(task_id):
                     material["question"], user_answer, int(correct),
                     f"{feedback}\\n{reason}", utc_now()
                 )
+            )
+            record_review_item(
+                conn, task["subject"], task["topic"],
+                material["question"], user_answer, correct
             )
             conn.execute(
                 """
