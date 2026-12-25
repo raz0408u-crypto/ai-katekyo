@@ -880,6 +880,113 @@ def api_reviews():
         conn.close()
 
 
+@app.get("/api/review-effectiveness")
+def api_review_effectiveness():
+    """復習対象単元の学習記録を前半・後半で比較し、定着の変化を返す。"""
+    student_id = get_student_id()
+    conn = get_db()
+    try:
+        review_rows = conn.execute(
+            """
+            SELECT subject, topic, attempt_count, correct_count,
+                   consecutive_correct, review_interval_days, due_date
+            FROM review_items
+            WHERE student_id=? AND status='active'
+            ORDER BY subject, topic
+            """,
+            (student_id,)
+        ).fetchall()
+        attempt_rows = conn.execute(
+            """
+            SELECT subject, topic, correct, created_at
+            FROM attempts
+            WHERE student_id=?
+            ORDER BY id ASC
+            """,
+            (student_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+
+    attempts_by_topic = {}
+    for row in attempt_rows:
+        key = (row["subject"], row["topic"])
+        attempts_by_topic.setdefault(key, []).append(dict(row))
+
+    topics = []
+    improved = 0
+    declined = 0
+    stable = 0
+    for review in review_rows:
+        key = (review["subject"], review["topic"])
+        history = attempts_by_topic.get(key, [])
+        total = len(history)
+        correct_total = sum(1 for item in history if int(item["correct"] or 0) == 1)
+        accuracy = round(correct_total / total * 100) if total else None
+
+        early_accuracy = None
+        recent_accuracy = None
+        change = None
+        trend = "比較できる記録がまだ少ない"
+        if total >= 4:
+            split = total // 2
+            early = history[:split]
+            recent = history[split:]
+            early_accuracy = round(
+                sum(int(item["correct"] or 0) for item in early) / len(early) * 100
+            )
+            recent_accuracy = round(
+                sum(int(item["correct"] or 0) for item in recent) / len(recent) * 100
+            )
+            change = recent_accuracy - early_accuracy
+            if change >= 10:
+                trend = "改善傾向"
+                improved += 1
+            elif change <= -10:
+                trend = "復習を見直す候補"
+                declined += 1
+            else:
+                trend = "おおむね安定"
+                stable += 1
+
+        topics.append({
+            "subject": review["subject"],
+            "topic": review["topic"],
+            "attempt_total": total,
+            "accuracy": accuracy,
+            "early_accuracy": early_accuracy,
+            "recent_accuracy": recent_accuracy,
+            "change": change,
+            "trend": trend,
+            "consecutive_correct": int(review["consecutive_correct"] or 0),
+            "review_interval_days": int(review["review_interval_days"] or 1),
+            "due_date": review["due_date"]
+        })
+
+    if not topics:
+        return jsonify({
+            "has_data": False,
+            "message": "復習の効果を分析できる記録がまだありません。問題に回答して復習対象が登録されると、ここに変化が表示されます。"
+        })
+
+    total_attempts = sum(item["attempt_total"] for item in topics)
+    valid_accuracy = [item["accuracy"] for item in topics if item["accuracy"] is not None]
+    average_accuracy = round(sum(valid_accuracy) / len(valid_accuracy)) if valid_accuracy else None
+
+    return jsonify({
+        "has_data": True,
+        "summary": {
+            "topic_count": len(topics),
+            "attempt_total": total_attempts,
+            "average_accuracy": average_accuracy,
+            "improved": improved,
+            "declined": declined,
+            "stable": stable
+        },
+        "topics": topics
+    })
+
+
 @app.post("/api/reviews/<int:review_id>/generate")
 def api_generate_review(review_id):
     """過去の回答や間違い方を参考に、その単元専用の復習問題を生成する。"""
