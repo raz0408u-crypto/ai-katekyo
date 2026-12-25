@@ -174,6 +174,8 @@ def init_db():
         attempt_count INTEGER NOT NULL DEFAULT 0,
         correct_count INTEGER NOT NULL DEFAULT 0,
         last_correct INTEGER NOT NULL DEFAULT 0,
+        consecutive_correct INTEGER NOT NULL DEFAULT 0,
+        review_interval_days INTEGER NOT NULL DEFAULT 1,
         due_date TEXT NOT NULL,
         last_reviewed_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',
@@ -199,6 +201,13 @@ def init_db():
     task_columns = {row["name"] for row in conn.execute("PRAGMA table_info(study_tasks)").fetchall()}
     if "target_questions" not in task_columns:
         conn.execute("ALTER TABLE study_tasks ADD COLUMN target_questions INTEGER NOT NULL DEFAULT 0")
+
+    review_columns = {row["name"] for row in conn.execute("PRAGMA table_info(review_items)").fetchall()}
+    if "consecutive_correct" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN consecutive_correct INTEGER NOT NULL DEFAULT 0")
+    if "review_interval_days" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_interval_days INTEGER NOT NULL DEFAULT 1")
+
     conn.commit()
     conn.close()
 
@@ -1008,31 +1017,70 @@ def japan_today():
 
 
 def record_review_item(conn, subject, topic, question, answer, correct):
-    """回答された単元を復習候補として登録・更新する。"""
+    """回答結果に応じて復習間隔を調整し、復習対象を保存する。"""
     today = date.fromisoformat(japan_today())
-    initial_due_date = (today + timedelta(days=1)).isoformat()
     now = utc_now()
+    student_id = get_student_id()
+
+    existing = conn.execute(
+        """
+        SELECT id, consecutive_correct
+        FROM review_items
+        WHERE student_id=? AND subject=? AND topic=?
+        """,
+        (student_id, subject, topic)
+    ).fetchone()
+
+    if existing is None:
+        # 初回学習後の最初の復習は翌日に設定する。
+        consecutive_correct = 0
+        interval_days = 1
+        due_date = (today + timedelta(days=interval_days)).isoformat()
+        conn.execute(
+            """
+            INSERT INTO review_items
+            (student_id, subject, topic, first_question, last_answer,
+             attempt_count, correct_count, last_correct, consecutive_correct,
+             review_interval_days, due_date, last_reviewed_at, status,
+             created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                student_id, subject, topic, str(question)[:1000],
+                str(answer)[:1000], int(bool(correct)), int(bool(correct)),
+                consecutive_correct, interval_days, due_date, now, now, now
+            )
+        )
+        return
+
+    if correct:
+        consecutive_correct = int(existing["consecutive_correct"] or 0) + 1
+        # 連続正解に応じて復習間隔を段階的に延ばす。
+        interval_days = {1: 3, 2: 7}.get(consecutive_correct, 14)
+    else:
+        consecutive_correct = 0
+        interval_days = 1
+
+    due_date = (today + timedelta(days=interval_days)).isoformat()
     conn.execute(
         """
-        INSERT INTO review_items
-        (student_id, subject, topic, first_question, last_answer,
-         attempt_count, correct_count, last_correct, due_date,
-         last_reviewed_at, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'active', ?, ?)
-        ON CONFLICT(student_id, subject, topic)
-        DO UPDATE SET
-            last_answer=excluded.last_answer,
-            attempt_count=review_items.attempt_count + 1,
-            correct_count=review_items.correct_count + excluded.correct_count,
-            last_correct=excluded.last_correct,
-            last_reviewed_at=excluded.last_reviewed_at,
-            updated_at=excluded.updated_at,
-            status='active'
+        UPDATE review_items
+        SET last_answer=?,
+            attempt_count=attempt_count+1,
+            correct_count=correct_count+?,
+            last_correct=?,
+            consecutive_correct=?,
+            review_interval_days=?,
+            due_date=?,
+            last_reviewed_at=?,
+            status='active',
+            updated_at=?
+        WHERE id=?
         """,
         (
-            get_student_id(), subject, topic, str(question)[:1000],
             str(answer)[:1000], int(bool(correct)), int(bool(correct)),
-            initial_due_date, now, now, now
+            consecutive_correct, interval_days, due_date, now, now,
+            existing["id"]
         )
     )
 
