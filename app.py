@@ -1021,10 +1021,32 @@ def api_learning_detective():
             "message": "分析できる回答履歴がまだありません。練習問題に回答すると、ここから捜査できます。"
         })
 
+    history.reverse()
+
+    # 捜査対象を1つの単元に絞り、原因分析と確認問題の対象を一致させる。
+    topic_scores = {}
+    for index, item in enumerate(history):
+        key = (item["subject"], item["topic"])
+        score = topic_scores.setdefault(key, {"incorrect": 0, "total": 0, "last_index": index})
+        score["total"] += 1
+        score["incorrect"] += int(not bool(item["correct"]))
+        score["last_index"] = index
+    target_subject, target_topic = max(
+        topic_scores,
+        key=lambda key: (
+            topic_scores[key]["incorrect"],
+            topic_scores[key]["total"],
+            topic_scores[key]["last_index"]
+        )
+    )
+    history = [
+        item for item in history
+        if item["subject"] == target_subject and item["topic"] == target_topic
+    ]
+
     total = len(history)
     correct_total = sum(1 for item in history if int(item["correct"] or 0) == 1)
     accuracy = round(correct_total / total * 100)
-    history.reverse()
 
     prompt = f"""
 あなたは高校生の学習を支援する「AI学習探偵」です。
@@ -1097,8 +1119,8 @@ def api_learning_detective():
             "has_data": True,
             "record_count": total,
             "accuracy": accuracy,
-            "subject": history[-1]["subject"],
-            "topic": history[-1]["topic"],
+            "subject": target_subject,
+            "topic": target_topic,
             "analysis": result
         })
     except Exception as e:
