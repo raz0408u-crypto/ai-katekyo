@@ -1213,14 +1213,34 @@ def get_today_plan():
             "SELECT * FROM study_plans WHERE student_id = ? AND plan_date = ?",
             (get_student_id(), japan_today())
         ).fetchone()
-        if not plan:
-            return None
-        result = dict(plan)
-        tasks = conn.execute(
-            "SELECT * FROM study_tasks WHERE plan_id = ? ORDER BY position, id",
-            (result["id"],)
+
+        if plan:
+            result = dict(plan)
+            tasks = conn.execute(
+                "SELECT * FROM study_tasks WHERE plan_id = ? ORDER BY position, id",
+                (result["id"],)
+            ).fetchall()
+            result["tasks"] = [dict(row) for row in tasks]
+        else:
+            result = {
+                "daily_goal": "",
+                "available_minutes": 0,
+                "tasks": []
+            }
+
+        # 今日までに復習予定日を迎えた単元を、今日の計画に追加表示する。
+        due_reviews = conn.execute(
+            """
+            SELECT id, subject, topic, due_date, attempt_count,
+                   correct_count, consecutive_correct, review_question
+            FROM review_items
+            WHERE student_id = ? AND status = 'active' AND due_date <= ?
+            ORDER BY due_date ASC, consecutive_correct ASC, id ASC
+            LIMIT 20
+            """,
+            (get_student_id(), japan_today())
         ).fetchall()
-        result["tasks"] = [dict(row) for row in tasks]
+        result["review_tasks"] = [dict(row) for row in due_reviews]
         return result
     finally:
         conn.close()
