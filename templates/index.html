@@ -17,6 +17,12 @@
       <div class="header-tools"><nav class="quick-nav" aria-label="ページ内メニュー"><a href="#dailyPlanSection">今日の計画</a><a href="#chat-panel">AIに質問</a><a href="#problem-box">練習問題</a><a href="#suggestions-section">おすすめ</a><a href="#learning-stats-section">学習状況</a><a href="#learning-analysis-section">学習分析</a><a href="#reviews-section">今日の復習</a></nav><div class="header-actions"><div class="model">AI TUTOR</div></div></div>
     </header>
 
+    <nav class="main-tabs" aria-label="メインメニュー">
+      <button type="button" class="main-tab is-active" data-page="home" aria-selected="true">ホーム</button>
+      <button type="button" class="main-tab" data-page="study" aria-selected="false">学習する</button>
+      <button type="button" class="main-tab" data-page="review" aria-selected="false">復習・分析</button>
+    </nav>
+
 <div class="overview-grid" aria-label="学習のおすすめと学習状況">
 <section class="suggestions" id="suggestions-section">
   <h2>学習おすすめ</h2>
@@ -519,20 +525,50 @@ loadLearningStats();
 
 
 // ------------------------------
-
-// 表示順とキーボード操作の順序をそろえる
+// 画面を3つのタブに整理。各機能のIDは維持して既存処理への影響を抑える。
 const appMain = document.querySelector(".app");
-const profileSection = appMain.querySelector(".profile");
-const overviewSection = appMain.querySelector(".overview-grid");
-if (profileSection) appMain.appendChild(profileSection);
-if (overviewSection) appMain.appendChild(overviewSection);
-const analysisSection = document.getElementById("learning-analysis-section");
-if (analysisSection) appMain.appendChild(analysisSection);
-const reviewsSection = document.getElementById("reviews-section");
-if (reviewsSection) appMain.appendChild(reviewsSection);
-["dailyPlanSection","chat-panel","problem-box"].forEach(id => {
-  const element = document.getElementById(id);
-  if (element) appMain.appendChild(element);
+const pageDefinitions = [
+  { id: "home", title: "ホーム" },
+  { id: "study", title: "学習する" },
+  { id: "review", title: "復習・分析" }
+];
+const pagePanels = {};
+pageDefinitions.forEach(page => {
+  const panel = document.createElement("div");
+  panel.className = "page-panel";
+  panel.id = "page-" + page.id;
+  panel.dataset.page = page.id;
+  panel.hidden = page.id !== "home";
+  pagePanels[page.id] = panel;
+  appMain.appendChild(panel);
+});
+const moveToPage = (selector, pageId) => {
+  const element = appMain.querySelector(selector);
+  if (element) pagePanels[pageId].appendChild(element);
+};
+moveToPage(".profile", "home");
+moveToPage(".overview-grid", "home");
+moveToPage("#dailyPlanSection", "study");
+moveToPage("#chat-panel", "study");
+moveToPage("#problem-box", "study");
+moveToPage("#reviews-section", "review");
+moveToPage("#learning-analysis-section", "review");
+
+function activatePage(pageId) {
+  pageDefinitions.forEach(page => {
+    const panel = pagePanels[page.id];
+    const button = document.querySelector('.main-tab[data-page="' + page.id + '"]');
+    const active = page.id === pageId;
+    panel.hidden = !active;
+    if (button) {
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-selected", String(active));
+    }
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.querySelectorAll(".main-tab").forEach(button => {
+  button.addEventListener("click", () => activatePage(button.dataset.page));
 });
 
 // 今日の復習一覧
