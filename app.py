@@ -180,6 +180,7 @@ def init_db():
         review_answer TEXT NOT NULL DEFAULT '',
         review_explanation TEXT NOT NULL DEFAULT '',
         review_hint TEXT NOT NULL DEFAULT '',
+        review_focus TEXT NOT NULL DEFAULT '',
         due_date TEXT NOT NULL,
         last_reviewed_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',
@@ -219,6 +220,8 @@ def init_db():
         conn.execute("ALTER TABLE review_items ADD COLUMN review_explanation TEXT NOT NULL DEFAULT ''")
     if "review_hint" not in review_columns:
         conn.execute("ALTER TABLE review_items ADD COLUMN review_hint TEXT NOT NULL DEFAULT ''")
+    if "review_focus" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_focus TEXT NOT NULL DEFAULT ''")
 
     conn.commit()
     conn.close()
@@ -864,7 +867,7 @@ def api_reviews():
             SELECT id, subject, topic, first_question, last_answer,
                    attempt_count, correct_count, last_correct,
                    consecutive_correct, review_interval_days,
-                   review_question, review_explanation, review_hint,
+                   review_question, review_explanation, review_hint, review_focus,
                    due_date, last_reviewed_at, status
             FROM review_items
             WHERE student_id = ? AND status = 'active'
@@ -953,12 +956,12 @@ JSONのみ:
                 """
                 UPDATE review_items
                 SET review_question=?, review_answer=?,
-                    review_explanation=?, review_hint=?, updated_at=?
+                    review_explanation=?, review_hint=?, review_focus=?, updated_at=?
                 WHERE id=? AND student_id=?
                 """,
                 (
                     generated["question"], generated["answer"],
-                    generated["explanation"], generated["hint"],
+                    generated["explanation"], generated["hint"], generated["focus"],
                     utc_now(), review_id, get_student_id()
                 )
             )
