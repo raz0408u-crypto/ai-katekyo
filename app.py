@@ -176,6 +176,10 @@ def init_db():
         last_correct INTEGER NOT NULL DEFAULT 0,
         consecutive_correct INTEGER NOT NULL DEFAULT 0,
         review_interval_days INTEGER NOT NULL DEFAULT 1,
+        review_question TEXT NOT NULL DEFAULT '',
+        review_answer TEXT NOT NULL DEFAULT '',
+        review_explanation TEXT NOT NULL DEFAULT '',
+        review_hint TEXT NOT NULL DEFAULT '',
         due_date TEXT NOT NULL,
         last_reviewed_at TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active',
@@ -207,6 +211,14 @@ def init_db():
         conn.execute("ALTER TABLE review_items ADD COLUMN consecutive_correct INTEGER NOT NULL DEFAULT 0")
     if "review_interval_days" not in review_columns:
         conn.execute("ALTER TABLE review_items ADD COLUMN review_interval_days INTEGER NOT NULL DEFAULT 1")
+    if "review_question" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_question TEXT NOT NULL DEFAULT ''")
+    if "review_answer" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_answer TEXT NOT NULL DEFAULT ''")
+    if "review_explanation" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_explanation TEXT NOT NULL DEFAULT ''")
+    if "review_hint" not in review_columns:
+        conn.execute("ALTER TABLE review_items ADD COLUMN review_hint TEXT NOT NULL DEFAULT ''")
 
     conn.commit()
     conn.close()
@@ -844,14 +856,15 @@ def api_learning_stats():
 
 @app.get("/api/reviews")
 def api_reviews():
-    """保存済みの復習候補を返す。"""
+    """保存済みの復習候補と生成済み問題を返す。"""
     conn = get_db()
     try:
         rows = conn.execute(
             """
-            SELECT subject, topic, first_question, last_answer,
+            SELECT id, subject, topic, first_question, last_answer,
                    attempt_count, correct_count, last_correct,
                    consecutive_correct, review_interval_days,
+                   review_question, review_explanation, review_hint,
                    due_date, last_reviewed_at, status
             FROM review_items
             WHERE student_id = ? AND status = 'active'
@@ -862,6 +875,110 @@ def api_reviews():
         return jsonify({"reviews": [dict(row) for row in rows]})
     finally:
         conn.close()
+
+
+@app.post("/api/reviews/<int:review_id>/generate")
+def api_generate_review(review_id):
+    """過去の回答や間違い方を参考に、その単元専用の復習問題を生成する。"""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            """
+            SELECT *
+            FROM review_items
+            WHERE id=? AND student_id=? AND status='active'
+            """,
+            (review_id, get_student_id())
+        ).fetchone()
+        if not row:
+            return jsonify({"error": "復習対象が見つかりません。"}), 404
+        review = dict(row)
+        history_rows = conn.execute(
+            """
+            SELECT question, answer, correct, feedback, created_at
+            FROM attempts
+            WHERE student_id=? AND subject=? AND topic=?
+            ORDER BY id DESC
+            LIMIT 5
+            """,
+            (get_student_id(), review["subject"], review["topic"])
+        ).fetchall()
+        history = [dict(item) for item in history_rows]
+    finally:
+        conn.close()
+
+    prompt = f"""
+あなたは高校生専用の個別指導教師です。
+次の学習履歴を分析し、この生徒が理解し直すための復習問題を1問作ってください。
+
+教科: {review["subject"]}
+単元: {review["topic"]}
+最初に取り組んだ問題: {review["first_question"]}
+直近の生徒の回答: {review["last_answer"]}
+直近の正誤: {"正解" if review["last_correct"] else "不正解"}
+これまでの回答回数: {review["attempt_count"]}
+正解回数: {review["correct_count"]}
+連続正解数: {review["consecutive_correct"]}
+過去の回答履歴: {json.dumps(history, ensure_ascii=False)}
+
+作成ルール:
+- 過去の問題をそのまま出さず、同じ理解ポイントを別の問題で確認する。
+- 不正解なら、過去の回答やフィードバックからつまずきの原因を推測し、その原因を確かめられる問題にする。
+- 正解が続いている場合は、少しだけ応用的な問題にする。
+- 高校生が自力で考えられる難易度にする。
+- 問題文、正解、解説、ヒントを具体的に作る。
+- 正解は問題文やヒントに含めない。
+
+JSONのみ:
+{{
+  "question": "復習問題",
+  "answer": "正解",
+  "explanation": "正解に至る考え方",
+  "hint": "答えを直接示さないヒント",
+  "focus": "今回確認する理解ポイント"
+}}
+"""
+    system = "あなたは高校生のつまずきに合わせて復習問題を作る個別指導AIです。有効なJSONオブジェクトだけを返してください。"
+    try:
+        _, raw = call_interaction(prompt, system_instruction=system)
+        generated = parse_json(raw)
+        required = ["question", "answer", "explanation", "hint", "focus"]
+        if any(not str(generated.get(key, "")).strip() for key in required):
+            raise ValueError("生成された復習問題に必要な項目がありません。")
+        generated = {key: str(generated[key]).strip()[:2000] for key in required}
+
+        conn = get_db()
+        try:
+            conn.execute(
+                """
+                UPDATE review_items
+                SET review_question=?, review_answer=?,
+                    review_explanation=?, review_hint=?, updated_at=?
+                WHERE id=? AND student_id=?
+                """,
+                (
+                    generated["question"], generated["answer"],
+                    generated["explanation"], generated["hint"],
+                    utc_now(), review_id, get_student_id()
+                )
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return jsonify({
+            "review": {
+                "id": review_id,
+                "subject": review["subject"],
+                "topic": review["topic"],
+                "question": generated["question"],
+                "hint": generated["hint"],
+                "focus": generated["focus"]
+            }
+        })
+    except Exception as e:
+        app.logger.exception("review generation error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
 
 
 @app.get("/api/learning-analysis")
