@@ -923,7 +923,7 @@ async function loadTodayPlan() {
     if (!res.ok) throw new Error(data.error || "計画の取得に失敗しました");
     document.getElementById("planDate").textContent = data.date || "";
     renderPlan(data.plan);
-    status.textContent = data.plan ? "今日の計画を読み込みました。" : "今日の計画はまだ作成されていません。";
+    status.textContent = data.plan?.id ? "今日の計画を読み込みました。" : "今日の計画はまだ作成されていません。";
   } catch (error) {
     status.textContent = "計画の読み込みに失敗しました：" + error.message;
   }
