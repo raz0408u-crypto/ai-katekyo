@@ -254,6 +254,7 @@ document.getElementById("makeProblem").addEventListener("click", async () => {
         `<br>理解度: ${gradeData.mastery_level}/5`;
 
       loadLearningStats();
+      loadReviews();
     };
   } catch (err) {
     box.textContent = "通信エラー: " + err.message;
@@ -625,7 +626,7 @@ function renderSavedReviewQuestion(container, review) {
   answerSummary.textContent = "正解・解説を見る";
   const answerText = document.createElement("p");
   answerText.textContent = "正解：" + (review.review_answer || "未登録") +
-    "\\n\\n解説：" + (review.review_explanation || "解説はありません。");
+    "\n\n解説：" + (review.review_explanation || "解説はありません。");
   answer.append(answerSummary, answerText);
 
   container.append(focus, question, hint, answer);
@@ -845,6 +846,7 @@ function renderTaskMaterial(task, area, material, notice = "", counter = null) {
       await completeTaskIfQuestionGoalReached(task, data.progress);
       loadLearningStats();
       loadSuggestions();
+      loadReviews();
     } catch (error) {
       result.textContent = "エラー：" + error.message;
       submit.disabled = false;
