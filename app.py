@@ -1097,10 +1097,163 @@ def api_learning_detective():
             "has_data": True,
             "record_count": total,
             "accuracy": accuracy,
+            "subject": history[-1]["subject"],
+            "topic": history[-1]["topic"],
             "analysis": result
         })
     except Exception as e:
         app.logger.exception("learning detective error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+
+@app.post("/api/learning-detective/question")
+def api_learning_detective_question():
+    """分析された原因候補を確かめるための専用問題を1問生成する。"""
+    data = request.get_json(silent=True) or {}
+    subject = str(data.get("subject", "")).strip()[:40]
+    topic = str(data.get("topic", "")).strip()[:80]
+    cause = str(data.get("cause", "")).strip()[:300]
+    reason = str(data.get("reason", "")).strip()[:500]
+
+    if not subject or not topic:
+        return jsonify({"error": "教科と単元を特定できませんでした。もう一度捜査してください。"}), 400
+
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """
+            SELECT question, answer, correct, feedback, created_at
+            FROM attempts
+            WHERE student_id=? AND subject=? AND topic=?
+            ORDER BY id DESC
+            LIMIT 10
+            """,
+            (get_student_id(), subject, topic)
+        ).fetchall()
+    finally:
+        conn.close()
+
+    history = [dict(row) for row in rows]
+    if not history:
+        return jsonify({"error": "この単元の解答履歴が見つかりません。"}), 404
+
+    prompt = f"""
+あなたは高校生向けのAI学習探偵です。
+次の原因候補が本当に当てはまるかを確かめるため、診断用の確認問題を1問作ってください。
+
+教科: {subject}
+単元: {topic}
+調査したい原因候補: {cause or "解答履歴から見つかったつまずき"}
+その根拠: {reason or "直近の解答履歴"}
+過去の解答履歴:
+{json.dumps(history, ensure_ascii=False)}
+
+問題作成のルール:
+- 原因候補の理解ポイントを直接確かめられる問題にする。
+- 過去の問題の丸写しにしない。
+- 高校生が一人で取り組める、短く明確な問題にする。
+- 問題文だけで解答に必要な情報がそろうようにする。
+- 答えを問題文やヒントに含めない。
+- 計算問題では必要な条件や単位を明記する。
+- 選択式にする場合は選択肢を問題文に含める。
+- 解説では、正解だけでなく、今回の原因候補をどう確認できるか説明する。
+
+次のJSONだけを返してください:
+{{
+  "question": "確認問題",
+  "answer": "正解",
+  "hint": "答えを直接示さないヒント",
+  "explanation": "考え方と、原因候補をどう確認できるかの説明",
+  "focus": "この問題で確認する理解ポイント"
+}}
+"""
+    system = """
+あなたは高校生の理解度を確かめる問題を作る個別指導AIです。
+問題の正確さと、指定されたつまずき原因を検証できることを最優先してください。
+有効なJSONオブジェクトだけを返してください。
+"""
+    try:
+        _, raw = call_interaction(prompt, system_instruction=system)
+        question_data = parse_json(raw)
+        required = ["question", "answer", "hint", "explanation", "focus"]
+        if any(not str(question_data.get(key, "")).strip() for key in required):
+            raise ValueError("確認問題に必要な項目がありません。")
+        clean = {key: str(question_data[key]).strip()[:2000] for key in required}
+        return jsonify({
+            "subject": subject,
+            "topic": topic,
+            "cause": cause,
+            "question": clean
+        })
+    except Exception as e:
+        app.logger.exception("learning detective question error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
+@app.post("/api/learning-detective/answer")
+def api_learning_detective_answer():
+    """確認問題を採点し、通常の学習履歴・復習データにも記録する。"""
+    try:
+        data = request.get_json(silent=True) or {}
+        subject = str(data.get("subject", "")).strip()[:40]
+        topic = str(data.get("topic", "")).strip()[:80]
+        question = str(data.get("question", "")).strip()[:2000]
+        correct_answer = str(data.get("correct_answer", "")).strip()[:1000]
+        user_answer = str(data.get("user_answer", "")).strip()[:1000]
+        focus = str(data.get("focus", "")).strip()[:300]
+
+        if not all([subject, topic, question, correct_answer, user_answer]):
+            return jsonify({"error": "採点に必要な情報が足りません。"}), 400
+
+        result = grade_answer(subject, topic, question, correct_answer, user_answer)
+        correct = bool(result.get("correct", False))
+        feedback = str(result.get("feedback", ""))[:1000]
+        reason = str(result.get("reason", ""))[:1000]
+        try:
+            level = max(0, min(5, int(result.get("mastery_level", 0))))
+        except (TypeError, ValueError):
+            level = 0
+
+        update_mastery(subject, topic, level, feedback)
+        conn = get_db()
+        try:
+            conn.execute(
+                """
+                INSERT INTO attempts
+                (student_id, subject, topic, question, answer, correct, feedback, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    get_student_id(), subject, topic, question, user_answer,
+                    int(correct), f"{feedback}\n{reason}\n確認ポイント: {focus}", utc_now()
+                )
+            )
+            record_review_item(conn, subject, topic, question, user_answer, correct)
+            conn.execute(
+                """
+                INSERT INTO study_logs
+                (student_id, plan_id, task_id, log_date, minutes, feeling, note, created_at)
+                VALUES (?, NULL, NULL, ?, 0, '', ?, ?)
+                """,
+                (
+                    get_student_id(), japan_today(),
+                    f"AI学習探偵の確認問題に回答（{'正解' if correct else '不正解'}）",
+                    utc_now()
+                )
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return jsonify({
+            "correct": correct,
+            "feedback": feedback,
+            "reason": reason,
+            "mastery_level": level
+        })
+    except Exception as e:
+        app.logger.exception("learning detective answer error")
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
 
 
