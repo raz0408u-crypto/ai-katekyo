@@ -1803,7 +1803,7 @@ def study_plan_log():
     try:
         conn.execute(
             "INSERT INTO study_logs(student_id, plan_id, log_date, minutes, feeling, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (get_student_id(), plan["id"] if plan else None, japan_today(), minutes, feeling, note, utc_now())
+            (get_student_id(), plan.get("id") if plan else None, japan_today(), minutes, feeling, note, utc_now())
         )
         conn.commit()
     finally:
