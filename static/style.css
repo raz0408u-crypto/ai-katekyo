@@ -699,3 +699,16 @@ button:hover { background: var(--primary-hover); filter: none; }
   color: var(--text, #1a1a1c) !important;
   border: 1px solid var(--border, #c5cbd3) !important;
 }
+
+
+/* 自動学習振り返り */
+.auto-review-card {
+  margin: 0 0 16px;
+  padding: 16px;
+  background: var(--primary-soft, #e8f1fb);
+  border: 1px solid var(--border, #c5cbd3);
+  border-left: 4px solid var(--primary, #0756a6);
+  border-radius: 8px;
+}
+.auto-review-card h3 { margin: 0 0 6px; font-size: 17px; }
+.auto-review-card p { margin: 0; line-height: 1.7; }
