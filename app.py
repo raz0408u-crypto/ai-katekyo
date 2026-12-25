@@ -1049,21 +1049,21 @@ def api_learning_detective():
 - 「改善のための学習」は最大3つ、「根拠」は最大4つにする。
 
 次のJSONオブジェクトだけを返してください:
-{
+{{
   "diagnosis_title": "最も可能性のあるつまずきの見出し",
   "summary": "今回の分析を2〜3文で説明",
   "confidence": "低・中・高のいずれか",
   "evidence": ["履歴から確認できる事実"],
   "possible_causes": [
-    {
+    {{
       "cause": "原因候補",
       "reason": "そう考えた理由",
       "confidence": "低・中・高のいずれか"
-    }
+    }}
   ],
   "next_steps": ["次に取り組む具体的な学習行動"],
   "check_question": "原因を確かめるための質問。不要なら空文字"
-}
+}}
 """
     system = """
 あなたは慎重で親切な高校生向け学習分析AIです。
