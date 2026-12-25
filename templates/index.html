@@ -61,9 +61,15 @@
       <h2>今日の復習</h2>
       <p>これまでの回答や間違い方をもとに、AIが復習問題を用意します。</p>
     </div>
-    <button type="button" id="refreshReviews">復習一覧を更新</button>
+    <div class="reviews-actions">
+      <button type="button" id="refreshReviews">復習一覧を更新</button>
+      <button type="button" id="refreshReviewEffectiveness" class="secondary-button">復習の効果を分析</button>
+    </div>
   </div>
   <div id="reviewsList" aria-live="polite">復習予定を読み込み中...</div>
+  <div class="review-effectiveness" id="reviewEffectiveness" aria-live="polite">
+    復習の効果を分析しています...
+  </div>
 </section>
 
 
@@ -632,6 +638,73 @@ function renderSavedReviewQuestion(container, review) {
   container.append(focus, question, hint, answer);
 }
 
+async function loadReviewEffectiveness() {
+  const container = document.getElementById("reviewEffectiveness");
+  if (!container) return;
+  container.textContent = "復習の効果を分析しています...";
+  try {
+    const response = await fetch("/api/review-effectiveness");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "分析に失敗しました");
+    if (!data.has_data) {
+      container.textContent = data.message || "分析できる記録がまだありません。";
+      return;
+    }
+
+    const summary = document.createElement("div");
+    summary.className = "review-effect-summary";
+    const metrics = [
+      ["復習対象の単元", data.summary.topic_count + "件"],
+      ["回答記録", data.summary.attempt_total + "回"],
+      ["対象単元の平均正答率", data.summary.average_accuracy === null ? "データなし" : data.summary.average_accuracy + "%"],
+      ["改善傾向", data.summary.improved + "件"]
+    ];
+    metrics.forEach(([label, value]) => {
+      const card = document.createElement("div");
+      const name = document.createElement("span");
+      name.textContent = label;
+      const number = document.createElement("strong");
+      number.textContent = value;
+      card.append(name, number);
+      summary.appendChild(card);
+    });
+
+    const heading = document.createElement("h3");
+    heading.textContent = "単元ごとの変化";
+    const list = document.createElement("div");
+    list.className = "review-effect-list";
+    data.topics.forEach(topic => {
+      const card = document.createElement("article");
+      card.className = "review-effect-card";
+      const title = document.createElement("h4");
+      title.textContent = [topic.subject, topic.topic].filter(Boolean).join("：");
+      const status = document.createElement("p");
+      status.className = "review-effect-status";
+      status.textContent = topic.trend;
+      const detail = document.createElement("p");
+      if (topic.early_accuracy === null || topic.recent_accuracy === null) {
+        detail.textContent = "回答記録：" + topic.attempt_total + "回。変化を比べるには、もう少し記録が必要です。";
+      } else {
+        const sign = topic.change > 0 ? "+" : "";
+        detail.textContent = "前半 " + topic.early_accuracy + "% → 後半 " +
+          topic.recent_accuracy + "%（" + sign + topic.change + "ポイント）";
+      }
+      const interval = document.createElement("p");
+      interval.textContent = "連続正解：" + topic.consecutive_correct +
+        "回 / 次の復習間隔：" + topic.review_interval_days + "日";
+      card.append(title, status, detail, interval);
+      list.appendChild(card);
+    });
+
+    const note = document.createElement("p");
+    note.className = "review-effect-note";
+    note.textContent = "※前半と後半の正答率を比べた目安です。通常の練習も含む学習記録から計算しており、復習だけの効果を証明するものではありません。";
+    container.replaceChildren(summary, heading, list, note);
+  } catch (error) {
+    container.textContent = "復習効果の分析に失敗しました：" + error.message;
+  }
+}
+
 async function loadReviews() {
   const container = document.getElementById("reviewsList");
   if (!container) return;
@@ -648,7 +721,10 @@ async function loadReviews() {
 
 const refreshReviewsButton = document.getElementById("refreshReviews");
 if (refreshReviewsButton) refreshReviewsButton.addEventListener("click", loadReviews);
+const refreshReviewEffectivenessButton = document.getElementById("refreshReviewEffectiveness");
+if (refreshReviewEffectivenessButton) refreshReviewEffectivenessButton.addEventListener("click", loadReviewEffectiveness);
 loadReviews();
+loadReviewEffectiveness();
 
 // 今日の個別学習計画
 // ------------------------------
@@ -883,6 +959,7 @@ function renderTaskMaterial(task, area, material, notice = "", counter = null) {
       loadLearningStats();
       loadSuggestions();
       loadReviews();
+      loadReviewEffectiveness();
     } catch (error) {
       result.textContent = "エラー：" + error.message;
       submit.disabled = false;
