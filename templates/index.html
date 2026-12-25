@@ -73,6 +73,17 @@
     </div>
   </div>
   <div id="reviewsList" aria-live="polite">復習予定を読み込み中...</div>
+  <section class="detective-panel" id="learningDetective">
+    <div class="detective-heading">
+      <div>
+        <h2>AI学習探偵</h2>
+        <p>過去の解答履歴から、つまずきの原因候補を調査します。</p>
+      </div>
+      <button type="button" id="startDetective">捜査を開始する</button>
+    </div>
+    <p class="detective-note">分析結果は学習履歴から考えられる仮説です。記録が少ない場合は、原因を特定できないことがあります。</p>
+    <div id="detectiveResult" aria-live="polite">捜査を開始すると、ここに報告書が表示されます。</div>
+  </section>
   <div class="review-effectiveness" id="reviewEffectiveness" aria-live="polite">
     復習の効果を分析しています...
   </div>
@@ -743,6 +754,102 @@ async function loadReviewEffectiveness() {
     container.textContent = "復習効果の分析に失敗しました：" + error.message;
   }
 }
+
+async function runLearningDetective() {
+  const button = document.getElementById("startDetective");
+  const container = document.getElementById("detectiveResult");
+  if (!button || !container) return;
+
+  button.disabled = true;
+  button.textContent = "捜査中...";
+  container.textContent = "解答履歴を調べています...";
+  try {
+    const response = await fetch("/api/learning-detective", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "捜査に失敗しました");
+    if (!data.has_data) {
+      container.textContent = data.message || "分析できる記録がありません。";
+      return;
+    }
+
+    const report = data.analysis;
+    const card = document.createElement("article");
+    card.className = "detective-report";
+
+    const title = document.createElement("h3");
+    title.textContent = report.diagnosis_title || "つまずきの原因を調査しました";
+    const meta = document.createElement("p");
+    meta.className = "detective-meta";
+    meta.textContent = "分析対象：" + data.record_count + "件 / 正答率：" +
+      data.accuracy + "% / 分析の確信度：" + report.confidence;
+
+    const summary = document.createElement("p");
+    summary.textContent = report.summary || "";
+
+    const evidenceHeading = document.createElement("h4");
+    evidenceHeading.textContent = "見つかった手がかり";
+    const evidenceList = document.createElement("ul");
+    (report.evidence || []).forEach(item => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      evidenceList.appendChild(li);
+    });
+
+    const causesHeading = document.createElement("h4");
+    causesHeading.textContent = "考えられる原因";
+    const causesList = document.createElement("div");
+    causesList.className = "detective-causes";
+    (report.possible_causes || []).forEach(item => {
+      const cause = document.createElement("div");
+      cause.className = "detective-cause";
+      const causeTitle = document.createElement("strong");
+      causeTitle.textContent = (item.cause || "原因候補") + "（確信度：" + (item.confidence || "低") + "）";
+      const reason = document.createElement("p");
+      reason.textContent = item.reason || "";
+      cause.append(causeTitle, reason);
+      causesList.appendChild(cause);
+    });
+
+    const stepsHeading = document.createElement("h4");
+    stepsHeading.textContent = "次に取り組むこと";
+    const stepsList = document.createElement("ol");
+    (report.next_steps || []).forEach(item => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      stepsList.appendChild(li);
+    });
+
+    card.append(title, meta, summary);
+    if (report.evidence && report.evidence.length) card.append(evidenceHeading, evidenceList);
+    if (report.possible_causes && report.possible_causes.length) card.append(causesHeading, causesList);
+    if (report.next_steps && report.next_steps.length) card.append(stepsHeading, stepsList);
+
+    if (report.check_question) {
+      const question = document.createElement("p");
+      question.className = "detective-question";
+      question.textContent = "探偵からの確認：" + report.check_question;
+      card.appendChild(question);
+    }
+
+    const caution = document.createElement("p");
+    caution.className = "detective-note";
+    caution.textContent = "この報告書は現在の解答履歴から作った仮説です。実際の原因は、本人への確認や追加問題で確かめていきます。";
+    card.appendChild(caution);
+    container.replaceChildren(card);
+  } catch (error) {
+    container.textContent = "捜査に失敗しました：" + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "もう一度捜査する";
+  }
+}
+
+const startDetectiveButton = document.getElementById("startDetective");
+if (startDetectiveButton) startDetectiveButton.addEventListener("click", runLearningDetective);
 
 async function loadReviews() {
   const container = document.getElementById("reviewsList");
