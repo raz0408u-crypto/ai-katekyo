@@ -657,85 +657,121 @@ let currentRevisionId = null;
 function renderPlan(plan) {
   const container = document.getElementById("todayPlan");
   container.replaceChildren();
-  if (!plan) {
-    container.textContent = "まだ今日の計画はありません。上のボタンから作成できます。";
-    return;
+
+  const tasks = plan?.tasks || [];
+  const reviewTasks = plan?.review_tasks || [];
+
+  if (!plan || !plan.id) {
+    const empty = document.createElement("p");
+    empty.textContent = "まだ今日の学習計画はありません。上のボタンから作成できます。";
+    container.appendChild(empty);
+  } else {
+    const summary = document.createElement("div");
+    summary.className = "plan-summary";
+    const goal = document.createElement("h3");
+    goal.textContent = plan.daily_goal || "今日の学習目標";
+    summary.append(goal);
+    container.appendChild(summary);
+
+    const flow = document.createElement("div");
+    flow.className = "plan-flow";
+    tasks.forEach((task, index) => {
+      const node = document.createElement("section");
+      node.className = "plan-flow-node" + (task.completed ? " is-completed" : "");
+      const number = document.createElement("span");
+      number.className = "plan-flow-number";
+      number.textContent = task.completed ? "✓" : String(index + 1);
+      const content = document.createElement("div");
+      content.className = "plan-flow-content";
+      const title = document.createElement("h3");
+      title.textContent = task.title;
+      const meta = document.createElement("p");
+      const topic = [task.subject, task.topic].filter(Boolean).join("：");
+      meta.textContent = `${topic ? topic + " / " : ""}${task.target_questions ? "目標： " + task.target_questions + "問" : (task.task_type === "break" ? "休憩" : "自分のペースで進めよう")}`;
+      content.append(title, meta);
+      if (task.description) {
+        const desc = document.createElement("p");
+        desc.textContent = task.description;
+        content.appendChild(desc);
+      }
+      if (task.task_type !== "break") {
+        const controls = document.createElement("div");
+        controls.className = "task-progress-controls";
+        const counter = document.createElement("p");
+        counter.className = "task-question-progress";
+        counter.textContent = task.target_questions
+          ? `回答数：0 / ${task.target_questions}問`
+          : "回答数：0問";
+        const startButton = document.createElement("button");
+        startButton.type = "button";
+        startButton.className = "task-start-button";
+        startButton.textContent = "学習を始める";
+        const learningArea = document.createElement("div");
+        learningArea.className = "task-learning";
+        learningArea.hidden = true;
+        startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton, counter));
+        controls.appendChild(counter);
+        content.append(controls, startButton, learningArea);
+        loadTaskProgress(task, counter);
+      }
+      const checkLabel = document.createElement("label");
+      checkLabel.className = "plan-task-check";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(task.completed);
+      checkbox.addEventListener("change", () => updateTaskCompletion(task.id, checkbox.checked));
+      const checkText = document.createElement("span");
+      checkText.textContent = "タスク完了を手動で記録";
+      checkLabel.append(checkbox, checkText);
+      content.appendChild(checkLabel);
+      node.append(number, content);
+      flow.appendChild(node);
+      if (index < tasks.length - 1) {
+        const connector = document.createElement("div");
+        connector.className = "plan-flow-connector";
+        connector.textContent = "↓";
+        flow.appendChild(connector);
+      }
+    });
+    container.appendChild(flow);
+
+    const done = tasks.filter(t => t.completed).length;
+    const progress = document.createElement("p");
+    progress.className = "plan-progress";
+    progress.textContent = `進捗：${done} / ${tasks.length} タスク完了`;
+    container.appendChild(progress);
   }
-  const summary = document.createElement("div");
-  summary.className = "plan-summary";
-  const goal = document.createElement("h3");
-  goal.textContent = plan.daily_goal || "今日の学習目標";
-  summary.append(goal);
-  container.appendChild(summary);
 
-  const flow = document.createElement("div");
-  flow.className = "plan-flow";
-  (plan.tasks || []).forEach((task, index) => {
-    const node = document.createElement("section");
-    node.className = "plan-flow-node" + (task.completed ? " is-completed" : "");
-    const number = document.createElement("span");
-    number.className = "plan-flow-number";
-    number.textContent = task.completed ? "✓" : String(index + 1);
-    const content = document.createElement("div");
-    content.className = "plan-flow-content";
-    const title = document.createElement("h3");
-    title.textContent = task.title;
-    const meta = document.createElement("p");
-    const topic = [task.subject, task.topic].filter(Boolean).join("：");
-    meta.textContent = `${topic ? topic + " / " : ""}${task.target_questions ? "目標： " + task.target_questions + "問" : (task.task_type === "break" ? "休憩" : "自分のペースで進めよう")}`;
-    content.append(title, meta);
-    if (task.description) {
-      const desc = document.createElement("p");
-      desc.textContent = task.description;
-      content.appendChild(desc);
-    }
-    if (task.task_type !== "break") {
-      const controls = document.createElement("div");
-      controls.className = "task-progress-controls";
-      const counter = document.createElement("p");
-      counter.className = "task-question-progress";
-      counter.textContent = task.target_questions
-        ? `回答数：0 / ${task.target_questions}問`
-        : "回答数：0問";
-      const startButton = document.createElement("button");
-      startButton.type = "button";
-      startButton.className = "task-start-button";
-      startButton.textContent = "学習を始める";
-      const learningArea = document.createElement("div");
-      learningArea.className = "task-learning";
-      learningArea.hidden = true;
-      startButton.addEventListener("click", () => startTaskLearning(task, learningArea, startButton, counter));
-      controls.appendChild(counter);
-      content.append(controls, startButton, learningArea);
-      loadTaskProgress(task, counter);
-    }
-    const checkLabel = document.createElement("label");
-    checkLabel.className = "plan-task-check";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = Boolean(task.completed);
-    checkbox.addEventListener("change", () => updateTaskCompletion(task.id, checkbox.checked));
-    const checkText = document.createElement("span");
-    checkText.textContent = "タスク完了を手動で記録";
-    checkLabel.append(checkbox, checkText);
-    content.appendChild(checkLabel);
-    node.append(number, content);
-    flow.appendChild(node);
-    if (index < plan.tasks.length - 1) {
-      const connector = document.createElement("div");
-      connector.className = "plan-flow-connector";
-      connector.textContent = "↓";
-      flow.appendChild(connector);
-    }
-  });
-  container.appendChild(flow);
-  const done = (plan.tasks || []).filter(t => t.completed).length;
-  const progress = document.createElement("p");
-  progress.className = "plan-progress";
-  progress.textContent = `進捗：${done} / ${(plan.tasks || []).length} タスク完了`;
-  container.appendChild(progress);
+  // 復習予定を通常の学習タスクと分けて表示し、復習問題へすぐ移動できるようにする。
+  const reviewSection = document.createElement("section");
+  reviewSection.className = "plan-review-integration";
+  const reviewHeading = document.createElement("h3");
+  reviewHeading.textContent = "今日取り組む復習";
+  const reviewDescription = document.createElement("p");
+  reviewDescription.textContent = reviewTasks.length
+    ? "復習予定日を迎えた単元です。今日の学習計画に含めています。"
+    : "今日が復習予定日の単元はありません。";
+  reviewSection.append(reviewHeading, reviewDescription);
+
+  if (reviewTasks.length) {
+    const reviewList = document.createElement("ul");
+    reviewList.className = "plan-review-list";
+    reviewTasks.forEach(review => {
+      const item = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = [review.subject, review.topic].filter(Boolean).join("：") || "復習単元";
+      const due = document.createElement("span");
+      due.textContent = "復習予定日：" + review.due_date;
+      const link = document.createElement("a");
+      link.href = "#reviews-section";
+      link.textContent = review.review_question ? "復習問題へ" : "復習問題を作成する";
+      item.append(name, due, link);
+      reviewList.appendChild(item);
+    });
+    reviewSection.appendChild(reviewList);
+  }
+  container.appendChild(reviewSection);
 }
-
 async function loadTaskProgress(task, counter) {
   try {
     const response = await fetch(`/api/study-task/${task.id}/progress`);
