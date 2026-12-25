@@ -987,6 +987,123 @@ def api_review_effectiveness():
     })
 
 
+
+@app.post("/api/learning-detective")
+def api_learning_detective():
+    """直近の解答履歴から、つまずきの原因候補と次の学習方法を分析する。"""
+    data = request.get_json(silent=True) or {}
+    subject_filter = str(data.get("subject", "")).strip()[:40]
+    topic_filter = str(data.get("topic", "")).strip()[:80]
+
+    conn = get_db()
+    try:
+        query = """
+            SELECT subject, topic, question, answer, correct, feedback, created_at
+            FROM attempts
+            WHERE student_id=?
+        """
+        params = [get_student_id()]
+        if subject_filter:
+            query += " AND subject=?"
+            params.append(subject_filter)
+        if topic_filter:
+            query += " AND topic=?"
+            params.append(topic_filter)
+        query += " ORDER BY id DESC LIMIT 30"
+        rows = conn.execute(query, params).fetchall()
+    finally:
+        conn.close()
+
+    history = [dict(row) for row in rows]
+    if not history:
+        return jsonify({
+            "has_data": False,
+            "message": "分析できる回答履歴がまだありません。練習問題に回答すると、ここから捜査できます。"
+        })
+
+    total = len(history)
+    correct_total = sum(1 for item in history if int(item["correct"] or 0) == 1)
+    accuracy = round(correct_total / total * 100)
+    history.reverse()
+
+    prompt = f"""
+あなたは高校生の学習を支援する「AI学習探偵」です。
+目的は、正誤を評価することではなく、回答履歴から学習上のつまずきの原因候補を慎重に推測し、次に試す学習方法を提案することです。
+
+【分析対象の記録】
+回答数: {total}
+正解数: {correct_total}
+正答率: {accuracy}%
+履歴（古い順）:
+{json.dumps(history, ensure_ascii=False)}
+
+【分析ルール】
+- 記録に書かれている事実と、AIの推測を明確に分ける。
+- 根拠のない性格判断、能力判断、診断をしない。
+- 原因を一つに決めつけず、必要なら複数の候補を示す。
+- 記録が少ない、または根拠が弱い場合は confidence を「低」とし、「まだ判断できない」と正直に伝える。
+- 連続した間違いがあっても、生徒を責めたり、怠けていると決めつけたりしない。
+- 問題文や回答内容から読み取れない情報を捏造しない。
+- 提案は高校生が次に実行できる具体的な行動にする。
+- 記録が少ない場合は、原因を特定するための短い確認質問も提案する。
+- 「改善のための学習」は最大3つ、「根拠」は最大4つにする。
+
+次のJSONオブジェクトだけを返してください:
+{
+  "diagnosis_title": "最も可能性のあるつまずきの見出し",
+  "summary": "今回の分析を2〜3文で説明",
+  "confidence": "低・中・高のいずれか",
+  "evidence": ["履歴から確認できる事実"],
+  "possible_causes": [
+    {
+      "cause": "原因候補",
+      "reason": "そう考えた理由",
+      "confidence": "低・中・高のいずれか"
+    }
+  ],
+  "next_steps": ["次に取り組む具体的な学習行動"],
+  "check_question": "原因を確かめるための質問。不要なら空文字"
+}
+"""
+    system = """
+あなたは慎重で親切な高校生向け学習分析AIです。
+回答履歴に基づく仮説だけを提示し、根拠がない場合は判断を保留してください。
+有効なJSONオブジェクトだけを返してください。
+"""
+    try:
+        _, raw = call_interaction(prompt, system_instruction=system)
+        result = parse_json(raw)
+        required = ["diagnosis_title", "summary", "confidence", "evidence",
+                    "possible_causes", "next_steps", "check_question"]
+        if any(key not in result for key in required):
+            raise ValueError("分析結果に必要な項目がありません。")
+
+        confidence_values = {"低", "中", "高"}
+        result["confidence"] = result["confidence"] if result["confidence"] in confidence_values else "低"
+        result["diagnosis_title"] = str(result["diagnosis_title"])[:120]
+        result["summary"] = str(result["summary"])[:700]
+        result["evidence"] = [str(x)[:240] for x in result["evidence"][:4]]
+        result["possible_causes"] = [
+            {
+                "cause": str(x.get("cause", ""))[:120],
+                "reason": str(x.get("reason", ""))[:300],
+                "confidence": x.get("confidence") if x.get("confidence") in confidence_values else "低"
+            }
+            for x in result["possible_causes"][:3] if isinstance(x, dict)
+        ]
+        result["next_steps"] = [str(x)[:240] for x in result["next_steps"][:3]]
+        result["check_question"] = str(result["check_question"])[:300]
+        return jsonify({
+            "has_data": True,
+            "record_count": total,
+            "accuracy": accuracy,
+            "analysis": result
+        })
+    except Exception as e:
+        app.logger.exception("learning detective error")
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 500
+
+
 @app.post("/api/reviews/<int:review_id>/generate")
 def api_generate_review(review_id):
     """過去の回答や間違い方を参考に、その単元専用の復習問題を生成する。"""
