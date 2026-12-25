@@ -599,3 +599,41 @@ button:hover { background: var(--primary-hover); filter: none; }
   .detective-heading { align-items: stretch; flex-direction: column; }
   .detective-heading button { width: 100%; }
 }
+
+
+/* AI学習探偵：原因確認問題 */
+.detective-question-button { margin-top: 14px; }
+.detective-question-area { margin-top: 14px; }
+.detective-check-card {
+  padding: 16px;
+  border: 1px solid #4b5563;
+  border-radius: 12px;
+  background: #172033;
+}
+.detective-check-card h4 { margin-top: 0; }
+.detective-check-prompt {
+  padding: 14px;
+  border-radius: 10px;
+  background: #111827;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.detective-answer-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.detective-answer-form textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+}
+.detective-check-result {
+  margin-top: 14px;
+  line-height: 1.7;
+}
+.detective-check-result:empty { display: none; }
+@media (max-width: 600px) {
+  .detective-check-card { padding: 12px; }
+  .detective-question-button { width: 100%; }
+}
