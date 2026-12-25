@@ -867,7 +867,7 @@ def api_reviews():
             SELECT id, subject, topic, first_question, last_answer,
                    attempt_count, correct_count, last_correct,
                    consecutive_correct, review_interval_days,
-                   review_question, review_explanation, review_hint, review_focus,
+                   review_question, review_answer, review_explanation, review_hint, review_focus,
                    due_date, last_reviewed_at, status
             FROM review_items
             WHERE student_id = ? AND status = 'active'
