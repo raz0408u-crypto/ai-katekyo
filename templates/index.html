@@ -476,6 +476,17 @@ async function loadLearningAnalysis() {
             return;
         }
 
+        const autoReview = document.createElement("section");
+        autoReview.className = "auto-review-card";
+        const autoReviewHeading = document.createElement("h3");
+        autoReviewHeading.textContent = "自動学習振り返り";
+        const autoReviewText = document.createElement("p");
+        const activity = data.activity || { study_minutes: 0, logged_sessions: 0, completed_tasks: 0 };
+        autoReviewText.textContent =
+            "直近7日間は、学習時間 " + activity.study_minutes + "分、完了タスク " +
+            activity.completed_tasks + "件。問題への回答記録とあわせて、今の学習状況を自動で振り返ります。";
+        autoReview.append(autoReviewHeading, autoReviewText);
+
         const summary = document.createElement("div");
         summary.className = "analysis-summary";
         const recent = document.createElement("p");
@@ -513,7 +524,7 @@ async function loadLearningAnalysis() {
         advice.className = "analysis-advice";
         advice.textContent = data.advice;
 
-        container.replaceChildren(summary, weakHeading, weakList, adviceHeading, advice);
+        container.replaceChildren(autoReview, summary, weakHeading, weakList, adviceHeading, advice);
     } catch (error) {
         container.textContent = "学習分析の取得に失敗しました：" + error.message;
     }
