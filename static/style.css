@@ -637,3 +637,65 @@ button:hover { background: var(--primary-hover); filter: none; }
   .detective-check-card { padding: 12px; }
   .detective-question-button { width: 100%; }
 }
+
+
+/* AI学習探偵：ライトテーマの文字色・背景色を統一 */
+.detective-panel {
+  background: var(--surface, #fff) !important;
+  color: var(--text, #1a1a1c) !important;
+  border: 1px solid var(--border, #c5cbd3) !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05);
+}
+.detective-panel h2,
+.detective-panel h3,
+.detective-panel h4,
+.detective-panel strong,
+.detective-panel label {
+  color: var(--text, #1a1a1c) !important;
+}
+.detective-panel p,
+.detective-panel li,
+.detective-panel .detective-note,
+.detective-panel .detective-meta,
+.detective-heading p {
+  color: var(--muted, #545b63) !important;
+}
+.detective-report,
+.detective-cause,
+.detective-question,
+.detective-check-card,
+.detective-check-prompt {
+  background: var(--surface-subtle, #f7f8fa) !important;
+  color: var(--text, #1a1a1c) !important;
+  border-color: var(--border, #c5cbd3) !important;
+}
+.detective-report h3,
+.detective-report h4,
+.detective-cause h3,
+.detective-cause h4,
+.detective-check-card h3,
+.detective-check-card h4 {
+  color: var(--text, #1a1a1c) !important;
+}
+.detective-report p,
+.detective-report li,
+.detective-cause p,
+.detective-question p,
+.detective-check-card p,
+.detective-check-prompt {
+  color: var(--text, #1a1a1c) !important;
+}
+.detective-panel button {
+  background: var(--primary, #0756a6) !important;
+  color: #fff !important;
+  border-color: var(--primary, #0756a6) !important;
+}
+.detective-panel button:hover {
+  background: var(--primary-hover, #064785) !important;
+  border-color: var(--primary-hover, #064785) !important;
+}
+.detective-panel textarea {
+  background: #fff !important;
+  color: var(--text, #1a1a1c) !important;
+  border: 1px solid var(--border, #c5cbd3) !important;
+}
